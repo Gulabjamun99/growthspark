@@ -127,6 +127,7 @@ export function getSeedData() {
     },
     asoResults: {},
     ceoBriefs: {},
+    dailyPacks: {},
   };
 }
 
@@ -153,6 +154,7 @@ export function loadAppData() {
       analytics: parsed.analytics && typeof parsed.analytics === 'object' ? parsed.analytics : {},
       asoResults: parsed.asoResults && typeof parsed.asoResults === 'object' ? parsed.asoResults : {},
       ceoBriefs: parsed.ceoBriefs && typeof parsed.ceoBriefs === 'object' ? parsed.ceoBriefs : {},
+      dailyPacks: parsed.dailyPacks && typeof parsed.dailyPacks === 'object' ? parsed.dailyPacks : {},
     };
   } catch {
     const seed = getSeedData();
@@ -233,5 +235,6 @@ export function parseBackupJson(jsonText) {
     analytics: data.analytics && typeof data.analytics === 'object' ? data.analytics : {},
     asoResults: data.asoResults && typeof data.asoResults === 'object' ? data.asoResults : {},
     ceoBriefs: data.ceoBriefs && typeof data.ceoBriefs === 'object' ? data.ceoBriefs : {},
+    dailyPacks: data.dailyPacks && typeof data.dailyPacks === 'object' ? data.dailyPacks : {},
   };
 }

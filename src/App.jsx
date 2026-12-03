@@ -4,6 +4,7 @@ import AnalyticsBriefModule from './components/AnalyticsBriefModule';
 import ApiKeyModal from './components/ApiKeyModal';
 import AsoSpyModule from './components/AsoSpyModule';
 import ContentFactoryModule from './components/ContentFactoryModule';
+import DailyAutopilotModule from './components/DailyAutopilotModule';
 import OutreachCrmModule from './components/OutreachCrmModule';
 import ProductBibleModule from './components/ProductBibleModule';
 import Sidebar from './components/Sidebar';
@@ -105,6 +106,7 @@ export default function App() {
   const productMetrics = appData.analytics[activeProduct.id] || [];
   const productAso = appData.asoResults[activeProduct.id] || null;
   const productBrief = appData.ceoBriefs[activeProduct.id] || null;
+  const productDaily = appData.dailyPacks?.[activeProduct.id] || null;
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -140,6 +142,27 @@ export default function App() {
         />
 
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
+          {activeTab === 'autopilot' && (
+            <DailyAutopilotModule
+              key={activeProduct.id}
+              product={activeProduct}
+              savedDaily={productDaily}
+              onSaveDaily={(dailyData) =>
+                setAppData((prev) => ({
+                  ...prev,
+                  dailyPacks: { ...(prev.dailyPacks || {}), [activeProduct.id]: dailyData },
+                }))
+              }
+              onSaveToCalendar={(item) =>
+                setAppData((prev) => ({
+                  ...prev,
+                  contentCalendar: [item, ...prev.contentCalendar],
+                }))
+              }
+              onOpenApiSettings={() => setApiModalOpen(true)}
+            />
+          )}
+
           {activeTab === 'bible' && (
             <ProductBibleModule
               key={activeProduct.id}

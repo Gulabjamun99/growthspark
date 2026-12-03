@@ -324,3 +324,63 @@ Return ONLY a valid JSON object with this exact shape:
 
   return callGemini({ systemInstruction, prompt, jsonMode: true });
 }
+
+export async function generateDailyAutopilotPack({ product, language = 'Hinglish', dateStr }) {
+  const systemInstruction = buildProductBibleSystemPrompt(product);
+  const prompt = `Act as a Full-Stack Growth Team running the daily growth engine for "${product.name}" on ${dateStr}.
+Your job is to do today's competitor pain-point research, produce a ready-to-shoot 30-second vertical video (Instagram Reel / YouTube Short) storyboard & script, a WhatsApp/Telegram forwardable post, and copy for a promotional pamphlet.
+
+Language for scripts & social copy: ${language}
+
+Requirements:
+1. Pick 1 specific high-converting pain point or competitor weakness relevant to ${(product.competitors || []).filter(Boolean).join(', ') || 'competitors'} and ${product.targetAudience || 'target users'}.
+2. Create a 4-scene 30-second video storyboard so the founder can record it in 5 minutes on their phone.
+3. Include the official product link (${product.url || ''}) in the YouTube pinned comment and WhatsApp/Telegram post.
+4. Strictly obey the DO NOT SAY list and never invent unverified features.
+
+Return ONLY a valid JSON object with this exact shape:
+{
+  "dailyTheme": "Short catchy theme for today",
+  "competitorResearch": {
+    "painPoint": "The specific frustration users face with competitors today",
+    "whyItConverts": "1-2 sentence explanation of why this angle drives installs today"
+  },
+  "videoPack": {
+    "hook3Sec": "Exact punchy 3-second opening line",
+    "fullScript": "Complete spoken script in ${language}",
+    "storyboard": [
+      { "time": "0-3s", "visual": "What to show on screen", "textOverlay": "Bold text on screen", "voiceover": "Spoken line" },
+      { "time": "3-12s", "visual": "App screen recording shot", "textOverlay": "Key benefit text", "voiceover": "Spoken line" },
+      { "time": "12-22s", "visual": "Feature demo shot", "textOverlay": "Proof/demo text", "voiceover": "Spoken line" },
+      { "time": "22-30s", "visual": "End CTA screen", "textOverlay": "Download now", "voiceover": "CTA line" }
+    ],
+    "instagramCaption": "Engaging caption + 8-10 high-reach hashtags",
+    "youtubeTitle": "Click-worthy Shorts title under 70 chars",
+    "youtubePinnedComment": "Short pinned comment with ${product.url || 'product link'}"
+  },
+  "whatsappMessage": "Ready-to-forward WhatsApp/Telegram message with ${product.url || 'product link'}",
+  "pamphletCopy": {
+    "headline": "Short bold 5-7 word flyer headline",
+    "subheadline": "1 short sentence value proposition",
+    "bullets": ["Short bullet 1", "Short bullet 2", "Short bullet 3"],
+    "cta": "Download Free on Play Store / Visit Now"
+  }
+}`;
+
+  const result = await callGemini({ systemInstruction, prompt, jsonMode: true });
+  const combinedText = `${result?.videoPack?.fullScript || ''}\n${result?.whatsappMessage || ''}\n${
+    result?.pamphletCopy?.headline || ''
+  }`;
+  const det = runDeterministicQaCheck(combinedText, product);
+
+  return {
+    ...result,
+    dateStr,
+    language,
+    qa: {
+      hasLink: det.hasLink,
+      forbiddenFound: det.forbiddenFound,
+      passed: det.hasLink && det.forbiddenFound.length === 0,
+    },
+  };
+}

@@ -1,6 +1,7 @@
 import {
   BookOpen,
   BarChart3,
+  Flame,
   Megaphone,
   SearchCheck,
   Sparkles,
@@ -9,6 +10,12 @@ import {
 } from 'lucide-react';
 
 const NAV_ITEMS = [
+  {
+    id: 'autopilot',
+    label: 'Daily Autopilot',
+    subtitle: '1-Click Research, Video & Flyer',
+    icon: Flame,
+  },
   {
     id: 'bible',
     label: 'Product Bible',
