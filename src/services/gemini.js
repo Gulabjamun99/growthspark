@@ -46,6 +46,41 @@ export function runDeterministicQaCheck(text, product) {
   };
 }
 
+const FALLBACK_MODELS = {
+  'gemini-2.5-flash': 'gemini-2.5-flash-lite',
+  'gemini-2.5-pro': 'gemini-2.5-flash',
+};
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function fetchGeminiWithRetry({ endpoint, body, maxRetries = 2 }) {
+  let lastResponse = null;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (response.ok || (response.status !== 503 && response.status !== 500 && response.status !== 502)) {
+        return response;
+      }
+      lastResponse = response;
+    } catch {
+      if (attempt === maxRetries) {
+        throw new GeminiError(
+          'Network error while reaching Gemini API. Check your internet connection and try again.',
+          'NETWORK'
+        );
+      }
+    }
+    if (attempt < maxRetries) {
+      await sleep(1200 * (attempt + 1));
+    }
+  }
+  return lastResponse;
+}
+
 async function callGemini({ systemInstruction, prompt, jsonMode = false }) {
   const { apiKey, model } = loadGeminiSettings();
   const trimmedKey = (apiKey || '').trim();
@@ -58,9 +93,10 @@ async function callGemini({ systemInstruction, prompt, jsonMode = false }) {
     );
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    activeModel
-  )}:generateContent?key=${encodeURIComponent(trimmedKey)}`;
+  const buildEndpoint = (m) =>
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      m
+    )}:generateContent?key=${encodeURIComponent(trimmedKey)}`;
 
   const body = {
     systemInstruction: {
@@ -78,18 +114,19 @@ async function callGemini({ systemInstruction, prompt, jsonMode = false }) {
     },
   };
 
-  let response;
-  try {
-    response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+  let response = await fetchGeminiWithRetry({
+    endpoint: buildEndpoint(activeModel),
+    body,
+    maxRetries: 2,
+  });
+
+  // Automatic fallback to a lighter model if primary model is overloaded (503)
+  if (response && response.status === 503 && FALLBACK_MODELS[activeModel]) {
+    response = await fetchGeminiWithRetry({
+      endpoint: buildEndpoint(FALLBACK_MODELS[activeModel]),
+      body,
+      maxRetries: 1,
     });
-  } catch {
-    throw new GeminiError(
-      'Network error while reaching Gemini API. Check your internet connection and try again.',
-      'NETWORK'
-    );
   }
 
   if (!response.ok) {
@@ -111,6 +148,12 @@ async function callGemini({ systemInstruction, prompt, jsonMode = false }) {
       throw new GeminiError(
         'Gemini API rate limit reached (429). Free tier requests are throttled — wait a few seconds and try again.',
         'RATE_LIMIT'
+      );
+    }
+    if (response.status === 503) {
+      throw new GeminiError(
+        'Gemini servers are temporarily overloaded (503). Please wait 5–10 seconds and try again, or switch to gemini-2.5-flash-lite in API Settings.',
+        'OVERLOADED'
       );
     }
     throw new GeminiError(
