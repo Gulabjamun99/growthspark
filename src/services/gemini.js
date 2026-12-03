@@ -328,48 +328,83 @@ Return ONLY a valid JSON object with this exact shape:
 export async function generateDailyAutopilotPack({ product, language = 'Hinglish', dateStr }) {
   const systemInstruction = buildProductBibleSystemPrompt(product);
   const prompt = `Act as a Full-Stack Growth Team running the daily growth engine for "${product.name}" on ${dateStr}.
-Your job is to do today's competitor pain-point research, produce a ready-to-shoot 30-second vertical video (Instagram Reel / YouTube Short) storyboard & script, a WhatsApp/Telegram forwardable post, and copy for a promotional pamphlet.
+Your job is to research 2 distinct daily user/competitor pain points and produce:
+- 2 complete 30-second vertical video packs (Instagram Reel / YouTube Short) with scene-by-scene storyboards AND a ready-to-paste Google Veo / Flow cinematic video prompt for each.
+- 2 problem-matched promotional pamphlet designs (1 for each pain point) with Google Play download CTA.
+- 1 WhatsApp/Telegram forwardable message.
 
-Language for scripts & social copy: ${language}
+Language for scripts, captions & pamphlet copy: ${language}
+(Note: keep "googleVeoPrompt" in crisp English visual directions so Google Veo / Flow renders it accurately.)
 
 Requirements:
-1. Pick 1 specific high-converting pain point or competitor weakness relevant to ${(product.competitors || []).filter(Boolean).join(', ') || 'competitors'} and ${product.targetAudience || 'target users'}.
-2. Create a 4-scene 30-second video storyboard so the founder can record it in 5 minutes on their phone.
-3. Include the official product link (${product.url || ''}) in the YouTube pinned comment and WhatsApp/Telegram post.
-4. Strictly obey the DO NOT SAY list and never invent unverified features.
+1. Pick 2 DIFFERENT pain points or competitor weaknesses relevant to ${(product.competitors || []).filter(Boolean).join(', ') || 'competitors'} and ${product.targetAudience || 'target users'}.
+2. Include the official product link (${product.url || ''}) in the YouTube pinned comments and WhatsApp/Telegram post.
+3. Strictly obey the DO NOT SAY list and never invent unverified features.
 
 Return ONLY a valid JSON object with this exact shape:
 {
   "dailyTheme": "Short catchy theme for today",
   "competitorResearch": {
-    "painPoint": "The specific frustration users face with competitors today",
-    "whyItConverts": "1-2 sentence explanation of why this angle drives installs today"
+    "painPoint": "Primary competitor frustration targeted today",
+    "whyItConverts": "1-2 sentence explanation of why these 2 angles drive installs today"
   },
-  "videoPack": {
-    "hook3Sec": "Exact punchy 3-second opening line",
-    "fullScript": "Complete spoken script in ${language}",
-    "storyboard": [
-      { "time": "0-3s", "visual": "What to show on screen", "textOverlay": "Bold text on screen", "voiceover": "Spoken line" },
-      { "time": "3-12s", "visual": "App screen recording shot", "textOverlay": "Key benefit text", "voiceover": "Spoken line" },
-      { "time": "12-22s", "visual": "Feature demo shot", "textOverlay": "Proof/demo text", "voiceover": "Spoken line" },
-      { "time": "22-30s", "visual": "End CTA screen", "textOverlay": "Download now", "voiceover": "CTA line" }
-    ],
-    "instagramCaption": "Engaging caption + 8-10 high-reach hashtags",
-    "youtubeTitle": "Click-worthy Shorts title under 70 chars",
-    "youtubePinnedComment": "Short pinned comment with ${product.url || 'product link'}"
-  },
-  "whatsappMessage": "Ready-to-forward WhatsApp/Telegram message with ${product.url || 'product link'}",
-  "pamphletCopy": {
-    "headline": "Short bold 5-7 word flyer headline",
-    "subheadline": "1 short sentence value proposition",
-    "bullets": ["Short bullet 1", "Short bullet 2", "Short bullet 3"],
-    "cta": "Download Free on Play Store / Visit Now"
-  }
+  "videoPacks": [
+    {
+      "label": "Video 1 • Pain Point Angle",
+      "painPoint": "Specific problem solved in Video 1",
+      "hook3Sec": "Exact punchy 3-second opening line",
+      "fullScript": "Complete spoken script in ${language}",
+      "googleVeoPrompt": "Detailed 9:16 vertical cinematic video prompt for Google Veo / Flow (lighting, Indian household/user setting, smartphone screen focus, no text glitches)",
+      "storyboard": [
+        { "time": "0-3s", "visual": "What to show on screen", "textOverlay": "Bold text on screen", "voiceover": "Spoken line" },
+        { "time": "3-12s", "visual": "App screen recording shot", "textOverlay": "Key benefit text", "voiceover": "Spoken line" },
+        { "time": "12-22s", "visual": "Feature demo shot", "textOverlay": "Proof/demo text", "voiceover": "Spoken line" },
+        { "time": "22-30s", "visual": "End CTA screen with Google Play badge", "textOverlay": "Download on Google Play", "voiceover": "CTA line" }
+      ],
+      "instagramCaption": "Engaging caption + 8-10 high-reach hashtags",
+      "youtubeTitle": "Click-worthy Shorts title under 70 chars",
+      "youtubePinnedComment": "Short pinned comment with ${product.url || 'product link'}"
+    },
+    {
+      "label": "Video 2 • Feature Demo Angle",
+      "painPoint": "Specific problem solved in Video 2",
+      "hook3Sec": "Exact punchy 3-second opening line",
+      "fullScript": "Complete spoken script in ${language}",
+      "googleVeoPrompt": "Detailed 9:16 vertical cinematic video prompt for Google Veo / Flow",
+      "storyboard": [
+        { "time": "0-3s", "visual": "What to show on screen", "textOverlay": "Bold text on screen", "voiceover": "Spoken line" },
+        { "time": "3-12s", "visual": "App screen recording shot", "textOverlay": "Key benefit text", "voiceover": "Spoken line" },
+        { "time": "12-22s", "visual": "Feature demo shot", "textOverlay": "Proof/demo text", "voiceover": "Spoken line" },
+        { "time": "22-30s", "visual": "End CTA screen with Google Play badge", "textOverlay": "Download on Google Play", "voiceover": "CTA line" }
+      ],
+      "instagramCaption": "Engaging caption + 8-10 high-reach hashtags",
+      "youtubeTitle": "Click-worthy Shorts title under 70 chars",
+      "youtubePinnedComment": "Short pinned comment with ${product.url || 'product link'}"
+    }
+  ],
+  "pamphlets": [
+    {
+      "badge": "PROBLEM #1 SOLVED",
+      "headline": "Short bold 5-7 word flyer headline",
+      "subheadline": "1 short sentence showing how ${product.name} fixes it",
+      "bullets": ["Short punchy benefit 1", "Short punchy benefit 2", "Short punchy benefit 3"],
+      "cta": "Download Free on Google Play"
+    },
+    {
+      "badge": "PROBLEM #2 SOLVED",
+      "headline": "Short bold 5-7 word flyer headline",
+      "subheadline": "1 short sentence showing how ${product.name} fixes it",
+      "bullets": ["Short punchy benefit 1", "Short punchy benefit 2", "Short punchy benefit 3"],
+      "cta": "Download Free on Google Play"
+    }
+  ],
+  "whatsappMessage": "Ready-to-forward WhatsApp/Telegram message with ${product.url || 'product link'}"
 }`;
 
   const result = await callGemini({ systemInstruction, prompt, jsonMode: true });
-  const combinedText = `${result?.videoPack?.fullScript || ''}\n${result?.whatsappMessage || ''}\n${
-    result?.pamphletCopy?.headline || ''
+  const scriptsText = (result?.videoPacks || []).map((v) => v.fullScript || '').join('\n');
+  const combinedText = `${scriptsText}\n${result?.whatsappMessage || ''}\n${
+    (result?.pamphlets || []).map((p) => p.headline || '').join('\n')
   }`;
   const det = runDeterministicQaCheck(combinedText, product);
 

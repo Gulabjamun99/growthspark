@@ -1,28 +1,96 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   CalendarPlus,
   Check,
   CheckSquare,
   Copy,
   Download,
+  ExternalLink,
   Film,
   Flame,
+  ImagePlus,
   Loader2,
   MessageCircle,
+  Play,
   RefreshCw,
   ShieldCheck,
   Sparkles,
   Square,
   Target,
+  Video,
 } from 'lucide-react';
 import { generateDailyAutopilotPack } from '../services/gemini';
 import ErrorBanner from './ErrorBanner';
 
 const LANGUAGES = ['Hinglish', 'English', 'Hindi'];
 
+const PAMPHLET_THEMES = {
+  indigo: {
+    name: 'Modern Indigo',
+    bg1: '#0f172a',
+    bg2: '#1e1b4b',
+    bg3: '#312e81',
+    accent: '#fbbf24',
+    text: '#ffffff',
+    subtext: '#cbd5e1',
+    cardBg: 'rgba(255,255,255,0.08)',
+    cardBorder: 'rgba(129,140,248,0.4)',
+    check: '#34d399',
+    ctaBg: '#4f46e5',
+    ctaText: '#ffffff',
+    previewClass: 'from-slate-900 via-indigo-950 to-indigo-900 text-white',
+  },
+  emerald: {
+    name: 'Royal Emerald',
+    bg1: '#022c22',
+    bg2: '#064e3b',
+    bg3: '#065f46',
+    accent: '#fde047',
+    text: '#ffffff',
+    subtext: '#d1fae5',
+    cardBg: 'rgba(255,255,255,0.08)',
+    cardBorder: 'rgba(52,211,153,0.4)',
+    check: '#6ee7b7',
+    ctaBg: '#10b981',
+    ctaText: '#022c22',
+    previewClass: 'from-emerald-950 via-emerald-900 to-teal-900 text-white',
+  },
+  saffron: {
+    name: 'Festive Gold',
+    bg1: '#451a03',
+    bg2: '#78350f',
+    bg3: '#92400e',
+    accent: '#fef08a',
+    text: '#ffffff',
+    subtext: '#fde68a',
+    cardBg: 'rgba(255,255,255,0.1)',
+    cardBorder: 'rgba(251,191,36,0.45)',
+    check: '#fde047',
+    ctaBg: '#f59e0b',
+    ctaText: '#451a03',
+    previewClass: 'from-amber-950 via-amber-900 to-orange-900 text-white',
+  },
+  clean: {
+    name: 'Clean Fintech',
+    bg1: '#f8fafc',
+    bg2: '#eef2ff',
+    bg3: '#e0e7ff',
+    accent: '#4338ca',
+    text: '#0f172a',
+    subtext: '#475569',
+    cardBg: 'rgba(255,255,255,0.92)',
+    cardBorder: 'rgba(99,102,241,0.3)',
+    check: '#059669',
+    ctaBg: '#0f172a',
+    ctaText: '#ffffff',
+    previewClass: 'from-slate-50 via-indigo-50 to-indigo-100 text-slate-900',
+  },
+};
+
 const DEFAULT_CHECKLIST = [
-  { id: 'record', label: 'Record 15–30s phone screen video using Storyboard' },
-  { id: 'ig', label: 'Post Instagram Reel + verify Link in Bio' },
+  { id: 'record1', label: 'Create Video 1 (Phone Screen Recording or Google Veo/Flow)' },
+  { id: 'record2', label: 'Create Video 2 & schedule for evening slot' },
+  { id: 'ig', label: 'Post Instagram Reel + verify Play Store Link in Bio' },
   { id: 'yt', label: 'Post YouTube Short + pin Comment with Play Store link' },
   { id: 'wa', label: 'Share PNG Pamphlet & message in 2 WhatsApp / Telegram groups' },
   { id: 'dm', label: 'Send 3 personalized Outreach DMs from CRM' },
@@ -34,8 +102,7 @@ function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
   let currY = y;
   for (let n = 0; n < words.length; n++) {
     const testLine = `${line}${words[n]} `;
-    const metrics = ctx.measureText(testLine);
-    if (metrics.width > maxWidth && n > 0) {
+    if (ctx.measureText(testLine).width > maxWidth && n > 0) {
       ctx.fillText(line.trim(), x, currY);
       line = `${words[n]} `;
       currY += lineHeight;
@@ -50,7 +117,22 @@ function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
   return currY;
 }
 
-function downloadPamphletPng(product, pamphlet) {
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+async function downloadPamphletPng(product, pamphlet, themeKey, logoDataUrl) {
+  const theme = PAMPHLET_THEMES[themeKey] || PAMPHLET_THEMES.indigo;
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
   canvas.height = 1350;
@@ -58,74 +140,144 @@ function downloadPamphletPng(product, pamphlet) {
 
   // Background gradient
   const grad = ctx.createLinearGradient(0, 0, 1080, 1350);
-  grad.addColorStop(0, '#0f172a');
-  grad.addColorStop(0.55, '#1e1b4b');
-  grad.addColorStop(1, '#312e81');
+  grad.addColorStop(0, theme.bg1);
+  grad.addColorStop(0.55, theme.bg2);
+  grad.addColorStop(1, theme.bg3);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1080, 1350);
 
-  // Accent glow circle
-  ctx.fillStyle = 'rgba(99, 102, 241, 0.18)';
+  // Decorative circles
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
   ctx.beginPath();
-  ctx.arc(900, 180, 260, 0, Math.PI * 2);
+  ctx.arc(930, 160, 240, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(140, 1220, 200, 0, Math.PI * 2);
   ctx.fill();
 
-  // Top badge
-  ctx.fillStyle = 'rgba(99, 102, 241, 0.28)';
-  ctx.fillRect(80, 85, 360, 52);
-  ctx.fillStyle = '#c7d2fe';
-  ctx.font = 'bold 24px Inter, sans-serif';
-  ctx.fillText((product.type || 'ANDROID APP').toUpperCase(), 105, 119);
+  // Header: Logo + Product Name + Badge
+  if (logoDataUrl) {
+    await new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        ctx.save();
+        drawRoundedRect(ctx, 80, 80, 110, 110, 24);
+        ctx.clip();
+        ctx.drawImage(img, 80, 80, 110, 110);
+        ctx.restore();
+        resolve();
+      };
+      img.onerror = () => resolve();
+      img.src = logoDataUrl;
+    });
+  } else {
+    ctx.fillStyle = theme.ctaBg;
+    drawRoundedRect(ctx, 80, 80, 110, 110, 24);
+    ctx.fill();
+    ctx.fillStyle = theme.ctaText;
+    ctx.font = 'bold 46px Inter, sans-serif';
+    const initials = (product.name || 'AP')
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() || '')
+      .join('');
+    ctx.fillText(initials || 'AP', 103, 152);
+  }
 
-  // Product Name
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 52px Inter, sans-serif';
-  let y = wrapCanvasText(ctx, product.name, 80, 220, 920, 62);
+  ctx.fillStyle = theme.text;
+  ctx.font = 'bold 44px Inter, sans-serif';
+  ctx.fillText(product.name.slice(0, 28), 215, 132);
+
+  ctx.fillStyle = theme.subtext;
+  ctx.font = '600 24px Inter, sans-serif';
+  ctx.fillText((pamphlet?.badge || product.type || 'ANDROID APP').toUpperCase(), 215, 174);
 
   // Headline
-  ctx.fillStyle = '#fbbf24';
+  ctx.fillStyle = theme.accent;
   ctx.font = 'bold 64px Inter, sans-serif';
-  y = wrapCanvasText(ctx, pamphlet?.headline || 'Simplify Your Daily Life', 80, y + 40, 920, 76);
+  let y = wrapCanvasText(
+    ctx,
+    pamphlet?.headline || 'Simplify Your Daily Expenses',
+    80,
+    290,
+    920,
+    78
+  );
 
   // Subheadline
-  ctx.fillStyle = '#cbd5e1';
+  ctx.fillStyle = theme.subtext;
   ctx.font = '32px Inter, sans-serif';
-  y = wrapCanvasText(ctx, pamphlet?.subheadline || product.targetAudience || '', 80, y + 25, 920, 44);
+  y = wrapCanvasText(
+    ctx,
+    pamphlet?.subheadline || product.targetAudience || '',
+    80,
+    y + 24,
+    920,
+    44
+  );
 
-  // Feature bullets card
-  const cardTop = Math.max(y + 45, 620);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
-  ctx.fillRect(80, cardTop, 920, 390);
-  ctx.strokeStyle = 'rgba(129, 140, 248, 0.35)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(80, cardTop, 920, 390);
+  // Feature card
+  const cardTop = Math.max(y + 42, 600);
+  ctx.fillStyle = theme.cardBg;
+  drawRoundedRect(ctx, 80, cardTop, 920, 400, 28);
+  ctx.fill();
+  ctx.strokeStyle = theme.cardBorder;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
 
   const bullets = (pamphlet?.bullets && pamphlet.bullets.length > 0
     ? pamphlet.bullets
     : (product.coreFeatures || []).slice(0, 3)
   ).slice(0, 3);
 
-  let by = cardTop + 72;
+  let by = cardTop + 78;
   bullets.forEach((b) => {
-    ctx.fillStyle = '#34d399';
+    ctx.fillStyle = theme.check;
     ctx.font = 'bold 34px Inter, sans-serif';
-    ctx.fillText('✓', 120, by);
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillText('✓', 124, by);
+    ctx.fillStyle = theme.text;
     ctx.font = '600 30px Inter, sans-serif';
-    by = wrapCanvasText(ctx, b, 170, by, 790, 40) + 26;
+    by = wrapCanvasText(ctx, b, 176, by, 780, 40) + 28;
   });
 
-  // CTA Button
-  ctx.fillStyle = '#4f46e5';
-  ctx.fillRect(80, 1085, 920, 96);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 34px Inter, sans-serif';
-  ctx.fillText(pamphlet?.cta || 'Download Now', 120, 1144);
+  // Google Play CTA Pill
+  ctx.fillStyle = '#09090b';
+  drawRoundedRect(ctx, 80, 1085, 520, 118, 22);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
-  // URL footer
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '24px Inter, sans-serif';
-  wrapCanvasText(ctx, product.url || '', 80, 1235, 920, 34);
+  // Play triangle icon
+  ctx.fillStyle = '#34d399';
+  ctx.beginPath();
+  ctx.moveTo(122, 1122);
+  ctx.lineTo(122, 1166);
+  ctx.lineTo(162, 1144);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#a1a1aa';
+  ctx.font = '600 20px Inter, sans-serif';
+  ctx.fillText('GET IT ON', 185, 1130);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 36px Inter, sans-serif';
+  ctx.fillText('Google Play', 185, 1172);
+
+  // Right CTA Pill
+  ctx.fillStyle = theme.ctaBg;
+  drawRoundedRect(ctx, 620, 1085, 380, 118, 22);
+  ctx.fill();
+  ctx.fillStyle = theme.ctaText;
+  ctx.font = 'bold 28px Inter, sans-serif';
+  ctx.fillText('100% FREE', 665, 1138);
+  ctx.font = '600 22px Inter, sans-serif';
+  ctx.fillText('Install Now →', 665, 1174);
+
+  // URL Footer
+  ctx.fillStyle = theme.subtext;
+  ctx.font = '22px Inter, sans-serif';
+  wrapCanvasText(ctx, product.url || '', 80, 1255, 920, 30);
 
   const link = document.createElement('a');
   link.download = `${product.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-pamphlet.png`;
@@ -145,10 +297,32 @@ export default function DailyAutopilotModule({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [copiedKey, setCopiedKey] = useState('');
-  const [savedCal, setSavedCal] = useState(false);
+  const [savedCalIdx, setSavedCalIdx] = useState(null);
+  const [activeVideoIdx, setActiveVideoIdx] = useState(0);
+  const [activePamphletIdx, setActivePamphletIdx] = useState(0);
+  const [pamphletTheme, setPamphletTheme] = useState('indigo');
+  const logoInputRef = useRef(null);
 
   const pack = savedDaily?.pack || null;
   const checklist = savedDaily?.checklist || {};
+  const logoDataUrl = savedDaily?.logoDataUrl || '';
+
+  // Support both new videoPacks array and legacy single videoPack
+  const videoList = pack?.videoPacks?.length
+    ? pack.videoPacks
+    : pack?.videoPack
+    ? [{ label: 'Video 1', ...pack.videoPack }]
+    : [];
+
+  const pamphletList = pack?.pamphlets?.length
+    ? pack.pamphlets
+    : pack?.pamphletCopy
+    ? [{ badge: 'FEATURED', ...pack.pamphletCopy }]
+    : [];
+
+  const activeVideo = videoList[activeVideoIdx] || videoList[0] || null;
+  const activePamphlet = pamphletList[activePamphletIdx] || pamphletList[0] || null;
+  const activeTheme = PAMPHLET_THEMES[pamphletTheme] || PAMPHLET_THEMES.indigo;
 
   const handleCopy = async (key, text) => {
     await navigator.clipboard.writeText(text || '');
@@ -156,10 +330,26 @@ export default function DailyAutopilotModule({
     setTimeout(() => setCopiedKey(''), 1600);
   };
 
+  const handleLogoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      onSaveDaily({
+        ...savedDaily,
+        pack,
+        checklist,
+        logoDataUrl: String(reader.result || ''),
+      });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   const handleRunAutopilot = async () => {
     setLoading(true);
     setError(null);
-    setSavedCal(false);
+    setSavedCalIdx(null);
     try {
       const result = await generateDailyAutopilotPack({
         product,
@@ -167,9 +357,12 @@ export default function DailyAutopilotModule({
         dateStr: todayStr,
       });
       onSaveDaily({
+        ...savedDaily,
         pack: result,
         checklist: savedDaily?.pack?.dateStr === todayStr ? checklist : {},
       });
+      setActiveVideoIdx(0);
+      setActivePamphletIdx(0);
     } catch (err) {
       setError(err);
     } finally {
@@ -179,6 +372,7 @@ export default function DailyAutopilotModule({
 
   const toggleCheck = (id) => {
     onSaveDaily({
+      ...savedDaily,
       pack,
       checklist: {
         ...checklist,
@@ -187,15 +381,15 @@ export default function DailyAutopilotModule({
     });
   };
 
-  const handleSaveScriptToCalendar = () => {
-    if (!pack?.videoPack?.fullScript) return;
+  const handleSaveScriptToCalendar = (video, idx) => {
+    if (!video?.fullScript) return;
     onSaveToCalendar({
       id: `cnt-${Date.now()}`,
       productId: product.id,
-      feature: pack.dailyTheme || 'Daily Autopilot Reel',
+      feature: video.painPoint || pack.dailyTheme || 'Daily Autopilot Reel',
       language: pack.language || language,
       format: '30-sec Reel/Short Script with 3-second hook',
-      content: `${pack.videoPack.fullScript}\n\nCaption:\n${pack.videoPack.instagramCaption}`,
+      content: `${video.fullScript}\n\nCaption:\n${video.instagramCaption || ''}`,
       qa: {
         hasLink: pack.qa?.hasLink ?? true,
         forbiddenFound: pack.qa?.forbiddenFound || [],
@@ -206,7 +400,7 @@ export default function DailyAutopilotModule({
       status: 'Approved',
       createdAt: new Date().toISOString(),
     });
-    setSavedCal(true);
+    setSavedCalIdx(idx);
   };
 
   const completedCount = DEFAULT_CHECKLIST.filter((c) => checklist[c.id]).length;
@@ -223,8 +417,8 @@ export default function DailyAutopilotModule({
             </h1>
           </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            1-Click daily competitor research, 30-sec video storyboard, Instagram/YouTube captions,
-            and downloadable PNG pamphlet for{' '}
+            Generates <strong>2 daily problem-focused videos</strong> (with Google Veo/Flow
+            prompts) + <strong>2 designer pamphlets</strong> with Google Play CTA for{' '}
             <span className="font-semibold text-slate-700 dark:text-slate-200">{product.name}</span>
             .
           </p>
@@ -251,7 +445,7 @@ export default function DailyAutopilotModule({
           >
             {loading ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" /> Running Growth Team...
+                <Loader2 className="h-4 w-4 animate-spin" /> Generating 2 Videos &amp; Flyers...
               </>
             ) : pack ? (
               <>
@@ -281,14 +475,14 @@ export default function DailyAutopilotModule({
             Your Daily Growth Team is Ready
           </h2>
           <p className="mt-1 max-w-md text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            Click <strong>Run Today&apos;s Growth Team</strong> above. In one click, AI will
-            research today&apos;s competitor pain point, write your 30-sec Reel/Short storyboard,
-            prepare YouTube &amp; Instagram captions, and build a downloadable PNG Pamphlet.
+            Click <strong>Run Today&apos;s Growth Team</strong> above to generate 2 daily
+            problem-solving Video Storyboards + Google Veo/Flow Prompts + 2 Designer PNG Pamphlets
+            with your Logo &amp; Google Play CTA.
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          {/* Left 7 cols: Research + Video Storyboard + Distribution */}
+          {/* Left 7 cols: Research + 2 Video Packs + Social Copy */}
           <div className="space-y-6 xl:col-span-7">
             {/* Competitor Research */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -296,7 +490,7 @@ export default function DailyAutopilotModule({
                 <div className="flex items-center gap-2">
                   <Target className="h-4.5 w-4.5 text-rose-500" />
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Today&apos;s Angle: {pack.dailyTheme}
+                    Today&apos;s Research: {pack.dailyTheme}
                   </h2>
                 </div>
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
@@ -304,170 +498,348 @@ export default function DailyAutopilotModule({
                   {pack.qa?.passed ? 'Guardrails Passed' : 'Review Guardrails'}
                 </span>
               </div>
-              <p className="mt-3 text-xs font-semibold text-slate-800 dark:text-slate-200">
-                Competitor Pain Point: {pack.competitorResearch?.painPoint}
+              <p className="mt-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                Primary Pain Point: {pack.competitorResearch?.painPoint}
               </p>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                 {pack.competitorResearch?.whyItConverts}
               </p>
             </div>
 
-            {/* 30-Sec Video Storyboard */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Film className="h-4.5 w-4.5 text-indigo-500" />
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    30-Sec Reel / YouTube Short Storyboard
-                  </h2>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('script', pack.videoPack?.fullScript)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                  >
-                    {copiedKey === 'script' ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-500" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" />
-                    )}
-                    {copiedKey === 'script' ? 'Copied' : 'Copy Script'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveScriptToCalendar}
-                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
-                  >
-                    <CalendarPlus className="h-3.5 w-3.5" />
-                    {savedCal ? 'Saved!' : 'Save to Calendar'}
-                  </button>
-                </div>
-              </div>
+            {/* Video Switcher + Storyboard + Google Veo Prompt */}
+            {activeVideo && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Film className="h-4.5 w-4.5 text-indigo-500" />
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Daily Video Packs ({videoList.length})
+                    </h2>
+                  </div>
 
-              <div className="mb-3 rounded-xl bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
-                <strong>3-Sec Hook:</strong> &ldquo;{pack.videoPack?.hook3Sec}&rdquo;
-              </div>
+                  <div className="flex gap-1.5">
+                    {videoList.map((v, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setActiveVideoIdx(idx)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                          activeVideoIdx === idx
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                        }`}
+                      >
+                        Video {idx + 1}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-              <div className="space-y-2.5">
-                {(pack.videoPack?.storyboard || []).map((scene, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950"
-                  >
-                    <div className="flex items-center justify-between font-semibold text-indigo-600 dark:text-indigo-400">
-                      <span>{scene.time}</span>
-                      <span className="rounded bg-indigo-500/15 px-2 py-0.5 text-[11px]">
-                        Text: {scene.textOverlay}
+                {activeVideo.painPoint && (
+                  <p className="mb-3 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                    Angle: {activeVideo.painPoint}
+                  </p>
+                )}
+
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+                  <span>
+                    <strong>3-Sec Hook:</strong> &ldquo;{activeVideo.hook3Sec}&rdquo;
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(`script-${activeVideoIdx}`, activeVideo.fullScript)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-semibold text-slate-800 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      {copiedKey === `script-${activeVideoIdx}` ? (
+                        <Check className="h-3 w-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      {copiedKey === `script-${activeVideoIdx}` ? 'Copied' : 'Copy Script'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSaveScriptToCalendar(activeVideo, activeVideoIdx)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white"
+                    >
+                      <CalendarPlus className="h-3 w-3" />
+                      {savedCalIdx === activeVideoIdx ? 'Saved!' : 'Save'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Google Veo / Flow Prompt */}
+                {activeVideo.googleVeoPrompt && (
+                  <div className="mb-4 rounded-xl border border-violet-500/30 bg-violet-500/10 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-700 dark:text-violet-300">
+                        <Video className="h-3.5 w-3.5" /> Google Veo / Flow AI Video Prompt
                       </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopy(`veo-${activeVideoIdx}`, activeVideo.googleVeoPrompt)
+                          }
+                          className="rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-violet-500"
+                        >
+                          {copiedKey === `veo-${activeVideoIdx}` ? 'Copied Prompt!' : 'Copy Prompt'}
+                        </button>
+                        <a
+                          href="https://labs.google/fx/tools/flow"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-violet-700 hover:underline dark:text-violet-300"
+                        >
+                          Open Google Flow <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
                     </div>
-                    <p className="mt-1 text-slate-600 dark:text-slate-400">
-                      <strong>Visual:</strong> {scene.visual}
-                    </p>
-                    <p className="mt-0.5 text-slate-900 dark:text-slate-200">
-                      <strong>Voiceover:</strong> &ldquo;{scene.voiceover}&rdquo;
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                      {activeVideo.googleVeoPrompt}
                     </p>
                   </div>
-                ))}
-              </div>
-            </div>
+                )}
 
-            {/* Social Captions & YouTube Pinned Comment */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-3">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Instagram &amp; YouTube Max-Reach Copy
-              </h2>
-
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
-                <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-slate-500">
-                  <span>YouTube Shorts Title</span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('yttitle', pack.videoPack?.youtubeTitle)}
-                    className="text-indigo-600 dark:text-indigo-400"
-                  >
-                    {copiedKey === 'yttitle' ? 'Copied' : 'Copy'}
-                  </button>
-                </div>
-                <p className="mt-1 text-xs font-semibold text-slate-900 dark:text-white">
-                  {pack.videoPack?.youtubeTitle}
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
-                <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-slate-500">
-                  <span>YouTube Pinned Comment (With Link)</span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('ytpin', pack.videoPack?.youtubePinnedComment)}
-                    className="text-indigo-600 dark:text-indigo-400"
-                  >
-                    {copiedKey === 'ytpin' ? 'Copied' : 'Copy'}
-                  </button>
-                </div>
-                <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
-                  {pack.videoPack?.youtubePinnedComment}
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
-                <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-slate-500">
-                  <span>Instagram Caption &amp; Hashtags</span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('igcap', pack.videoPack?.instagramCaption)}
-                    className="text-indigo-600 dark:text-indigo-400"
-                  >
-                    {copiedKey === 'igcap' ? 'Copied' : 'Copy'}
-                  </button>
-                </div>
-                <p className="mt-1 whitespace-pre-wrap text-xs text-slate-700 dark:text-slate-300">
-                  {pack.videoPack?.instagramCaption}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Right 5 cols: Pamphlet PNG + WhatsApp + Daily Checklist */}
-          <div className="space-y-6 xl:col-span-5">
-            {/* Downloadable Pamphlet */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Instant Pamphlet / Poster
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => downloadPamphletPng(product, pack.pamphletCopy)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
-                >
-                  <Download className="h-3.5 w-3.5" /> Download PNG
-                </button>
-              </div>
-
-              {/* Live Visual Flyer Preview */}
-              <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-indigo-900 p-5 text-white shadow-inner">
-                <span className="inline-block rounded-md bg-indigo-500/30 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-200">
-                  {product.type || 'App'}
-                </span>
-                <p className="mt-2 text-lg font-bold">{product.name}</p>
-                <p className="mt-1 text-xl font-extrabold leading-snug text-amber-400">
-                  {pack.pamphletCopy?.headline}
-                </p>
-                <p className="mt-1.5 text-xs text-slate-300">{pack.pamphletCopy?.subheadline}</p>
-                <div className="mt-4 space-y-1.5 rounded-xl border border-indigo-400/30 bg-white/5 p-3 text-xs">
-                  {(pack.pamphletCopy?.bullets || []).map((b, i) => (
-                    <p key={i} className="flex items-start gap-2">
-                      <span className="font-bold text-emerald-400">✓</span>
-                      <span>{b}</span>
-                    </p>
+                <div className="space-y-2.5">
+                  {(activeVideo.storyboard || []).map((scene, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950"
+                    >
+                      <div className="flex items-center justify-between font-semibold text-indigo-600 dark:text-indigo-400">
+                        <span>{scene.time}</span>
+                        <span className="rounded bg-indigo-500/15 px-2 py-0.5 text-[11px]">
+                          Text: {scene.textOverlay}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-slate-600 dark:text-slate-400">
+                        <strong>Visual:</strong> {scene.visual}
+                      </p>
+                      <p className="mt-0.5 text-slate-900 dark:text-slate-200">
+                        <strong>Voiceover:</strong> &ldquo;{scene.voiceover}&rdquo;
+                      </p>
+                    </div>
                   ))}
                 </div>
-                <div className="mt-4 rounded-xl bg-indigo-600 py-2 text-center text-xs font-bold">
-                  {pack.pamphletCopy?.cta || 'Download Free'}
+              </div>
+            )}
+
+            {/* Social Captions & YouTube Pinned Comment */}
+            {activeVideo && (
+              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Instagram &amp; YouTube Copy (Video {activeVideoIdx + 1})
+                </h2>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-slate-500">
+                    <span>YouTube Shorts Title</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy('yttitle', activeVideo.youtubeTitle)}
+                      className="text-indigo-600 dark:text-indigo-400"
+                    >
+                      {copiedKey === 'yttitle' ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs font-semibold text-slate-900 dark:text-white">
+                    {activeVideo.youtubeTitle}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-slate-500">
+                    <span>YouTube Pinned Comment (With Link)</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy('ytpin', activeVideo.youtubePinnedComment)}
+                      className="text-indigo-600 dark:text-indigo-400"
+                    >
+                      {copiedKey === 'ytpin' ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
+                    {activeVideo.youtubePinnedComment}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-slate-500">
+                    <span>Instagram Caption &amp; Hashtags</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy('igcap', activeVideo.instagramCaption)}
+                      className="text-indigo-600 dark:text-indigo-400"
+                    >
+                      {copiedKey === 'igcap' ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                  <p className="mt-1 whitespace-pre-wrap text-xs text-slate-700 dark:text-slate-300">
+                    {activeVideo.instagramCaption}
+                  </p>
                 </div>
               </div>
-            </div>
+            )}
+          </div>
+
+          {/* Right 5 cols: Designer Pamphlet Studio + WhatsApp + Checklist */}
+          <div className="space-y-6 xl:col-span-5">
+            {activePamphlet && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Designer Pamphlet Studio
+                  </h2>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => logoInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <ImagePlus className="h-3.5 w-3.5" />
+                      {logoDataUrl ? 'Change Logo' : 'Upload Logo'}
+                    </button>
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadPamphletPng(product, activePamphlet, pamphletTheme, logoDataUrl)
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Download PNG
+                    </button>
+                  </div>
+                </div>
+
+                {/* Problem Selector & Theme Picker */}
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex gap-1">
+                    {pamphletList.map((_, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setActivePamphletIdx(idx)}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                          activePamphletIdx === idx
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                        }`}
+                      >
+                        Problem {idx + 1}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex gap-1">
+                    {Object.entries(PAMPHLET_THEMES).map(([key, t]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setPamphletTheme(key)}
+                        title={t.name}
+                        className={`h-5 w-5 rounded-full border-2 transition ${
+                          pamphletTheme === key
+                            ? 'scale-110 border-indigo-500'
+                            : 'border-slate-300 dark:border-slate-700'
+                        }`}
+                        style={{ backgroundColor: t.bg2 }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Live Visual Flyer Preview */}
+                <div
+                  className={`rounded-2xl bg-gradient-to-br p-5 shadow-inner ${activeTheme.previewClass}`}
+                >
+                  <div className="flex items-center gap-3">
+                    {logoDataUrl ? (
+                      <img
+                        src={logoDataUrl}
+                        alt={product.name}
+                        className="h-11 w-11 rounded-xl object-cover shadow-md"
+                      />
+                    ) : (
+                      <div
+                        className="flex h-11 w-11 items-center justify-center rounded-xl text-sm font-extrabold shadow-md"
+                        style={{
+                          backgroundColor: activeTheme.ctaBg,
+                          color: activeTheme.ctaText,
+                        }}
+                      >
+                        {(product.name || 'AP')
+                          .split(/\s+/)
+                          .slice(0, 2)
+                          .map((w) => w[0]?.toUpperCase() || '')
+                          .join('')}
+                      </div>
+                    )}
+                    <div>
+                      <p className="text-sm font-bold leading-tight">{product.name}</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider opacity-75">
+                        {activePamphlet.badge || product.type || 'Android App'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <p
+                    className="mt-4 text-xl font-extrabold leading-snug"
+                    style={{ color: activeTheme.accent }}
+                  >
+                    {activePamphlet.headline}
+                  </p>
+                  <p className="mt-1.5 text-xs opacity-85">{activePamphlet.subheadline}</p>
+
+                  <div
+                    className="mt-4 space-y-2 rounded-xl border p-3 text-xs"
+                    style={{
+                      backgroundColor: activeTheme.cardBg,
+                      borderColor: activeTheme.cardBorder,
+                    }}
+                  >
+                    {(activePamphlet.bullets || []).map((b, i) => (
+                      <p key={i} className="flex items-start gap-2">
+                        <span className="font-bold" style={{ color: activeTheme.check }}>
+                          ✓
+                        </span>
+                        <span>{b}</span>
+                      </p>
+                    ))}
+                  </div>
+
+                  {/* Google Play Badge + Free CTA */}
+                  <div className="mt-4 flex items-center gap-2">
+                    <div className="flex flex-1 items-center gap-2 rounded-xl border border-white/20 bg-zinc-950 px-3 py-2 text-white">
+                      <Play className="h-4 w-4 fill-emerald-400 text-emerald-400" />
+                      <div className="leading-tight">
+                        <p className="text-[8px] font-semibold uppercase tracking-wider text-zinc-400">
+                          GET IT ON
+                        </p>
+                        <p className="text-xs font-bold">Google Play</p>
+                      </div>
+                    </div>
+                    <div
+                      className="rounded-xl px-3.5 py-2 text-center text-xs font-bold"
+                      style={{
+                        backgroundColor: activeTheme.ctaBg,
+                        color: activeTheme.ctaText,
+                      }}
+                    >
+                      Free Install →
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* WhatsApp / Telegram Message */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
