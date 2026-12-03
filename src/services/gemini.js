@@ -1,0 +1,283 @@
+import { DEFAULT_MODEL, loadGeminiSettings } from '../utils/storage';
+
+export class GeminiError extends Error {
+  constructor(message, code = 'API_ERROR') {
+    super(message);
+    this.name = 'GeminiError';
+    this.code = code;
+  }
+}
+
+export function buildProductBibleSystemPrompt(product) {
+  const features = (product.coreFeatures || []).map((f, i) => `${i + 1}. ${f}`).join('\n');
+  const competitors = (product.competitors || []).filter(Boolean).join(', ') || 'None specified';
+  const doNotSay = (product.doNotSay || []).filter(Boolean);
+
+  return `You are an elite Growth Product Strategist and Copywriter acting on behalf of "${product.name}".
+
+=== PRODUCT BIBLE (SINGLE SOURCE OF TRUTH) ===
+- Product Name: ${product.name}
+- Product Type: ${product.type || 'Digital Product'}
+- Official URL / Play Store Link: ${product.url || 'N/A'}
+- Target Audience: ${product.targetAudience || 'N/A'}
+- Core Features (ONLY reference these; DO NOT invent or hallucinate unverified features):
+${features || 'No features listed.'}
+- Pricing & Monetization Model: ${product.pricingModel || 'N/A'}
+- Top Competitors: ${competitors}
+
+=== STRICT GUARDRAILS ("DO NOT SAY" LIST) ===
+You are STRICTLY FORBIDDEN from using, implying, or promising any of the following words, phrases, or claims:
+${doNotSay.length > 0 ? doNotSay.map((w) => `- "${w}"`).join('\n') : '- No forbidden terms listed, but never fabricate fake stats, guarantees, or unverified claims.'}
+
+Always stay truthful to the Product Bible above.`;
+}
+
+export function runDeterministicQaCheck(text, product) {
+  const lower = (text || '').toLowerCase();
+  const url = (product.url || '').trim();
+  const hasLink = url ? lower.includes(url.toLowerCase()) || /https?:\/\/\S+/i.test(text) : true;
+
+  const forbiddenList = (product.doNotSay || []).filter(Boolean);
+  const forbiddenFound = forbiddenList.filter((term) => lower.includes(term.toLowerCase()));
+
+  return {
+    hasLink,
+    forbiddenFound,
+  };
+}
+
+async function callGemini({ systemInstruction, prompt, jsonMode = false }) {
+  const { apiKey, model } = loadGeminiSettings();
+  const trimmedKey = (apiKey || '').trim();
+  const activeModel = model || DEFAULT_MODEL;
+
+  if (!trimmedKey) {
+    throw new GeminiError(
+      'Gemini API key is missing. Click "API Key" in the top bar to add your free Google AI Studio key.',
+      'MISSING_KEY'
+    );
+  }
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    activeModel
+  )}:generateContent?key=${encodeURIComponent(trimmedKey)}`;
+
+  const body = {
+    systemInstruction: {
+      parts: [{ text: systemInstruction }],
+    },
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: prompt }],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.7,
+      ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
+    },
+  };
+
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new GeminiError(
+      'Network error while reaching Gemini API. Check your internet connection and try again.',
+      'NETWORK'
+    );
+  }
+
+  if (!response.ok) {
+    let errDetail = '';
+    try {
+      const errJson = await response.json();
+      errDetail = errJson?.error?.message || '';
+    } catch {
+      // ignore json parse failure
+    }
+
+    if (response.status === 400 || response.status === 401 || response.status === 403) {
+      throw new GeminiError(
+        `Invalid or unauthorized Gemini API key (${response.status}). ${errDetail || 'Please verify your key in API Settings.'}`,
+        'INVALID_KEY'
+      );
+    }
+    if (response.status === 429) {
+      throw new GeminiError(
+        'Gemini API rate limit reached (429). Free tier requests are throttled — wait a few seconds and try again.',
+        'RATE_LIMIT'
+      );
+    }
+    throw new GeminiError(
+      `Gemini API error (${response.status}): ${errDetail || 'Unexpected error.'}`,
+      'API_ERROR'
+    );
+  }
+
+  const data = await response.json();
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) {
+    throw new GeminiError('Gemini returned an empty response. Try adjusting your input.', 'API_ERROR');
+  }
+
+  if (jsonMode) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      const cleaned = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      return JSON.parse(cleaned);
+    }
+  }
+
+  return text.trim();
+}
+
+export async function generateContentFactoryPost({
+  product,
+  featureOrPainPoint,
+  language,
+  format,
+}) {
+  const systemInstruction = buildProductBibleSystemPrompt(product);
+  const prompt = `Create a high-converting growth asset with these parameters:
+- Feature or Pain Point to highlight: ${featureOrPainPoint}
+- Language: ${language} (if Hinglish, write natural everyday conversational Hindi+English in Latin script used by Indian Gen-Z/millennials; if Hindi, use natural Devanagari Hindi; if English, keep it crisp and punchy).
+- Format: ${format}
+
+Requirements:
+1. If format is a 30-sec Reel/Short Script, clearly label [0-3s HOOK], [3-15s BODY], [15-25s PROOF/DEMO], [25-30s CTA].
+2. MUST include the official product URL (${product.url || 'product link'}) in the CTA.
+3. Keep tone natural, human, and non-cringey.
+4. Respect every rule in the DO NOT SAY list.
+
+Return ONLY a valid JSON object with this exact shape:
+{
+  "content": "the full generated post or script",
+  "toneNatural": true,
+  "qaNotes": "1 short sentence explaining why this passes tone and Product Bible rules"
+}`;
+
+  const result = await callGemini({ systemInstruction, prompt, jsonMode: true });
+  const content = result.content || '';
+  const det = runDeterministicQaCheck(content, product);
+  const toneNatural = result.toneNatural !== false;
+  const passed = det.hasLink && det.forbiddenFound.length === 0 && toneNatural;
+
+  return {
+    content,
+    qa: {
+      hasLink: det.hasLink,
+      forbiddenFound: det.forbiddenFound,
+      toneNatural,
+      passed,
+      notes: result.qaNotes || (passed ? 'All QA checks passed.' : 'Review flagged QA items.'),
+    },
+  };
+}
+
+export async function generateAsoOptimization({ product }) {
+  const systemInstruction = buildProductBibleSystemPrompt(product);
+  const prompt = `Act as an ASO (App Store Optimization) & SEO Specialist. Based strictly on the Product Bible, generate an optimized store listing & keyword pack.
+
+Return ONLY a valid JSON object with this exact shape:
+{
+  "playStoreTitle": "Optimized title under 30 characters",
+  "shortDescription": "Compelling short description under 80 characters",
+  "seoMetaDescription": "Web/SEO meta description under 155 characters",
+  "highIntentKeywords": ["keyword 1", "keyword 2", "keyword 3", "keyword 4", "keyword 5", "keyword 6", "keyword 7", "keyword 8"],
+  "listingBullets": ["benefit bullet 1", "benefit bullet 2", "benefit bullet 3", "benefit bullet 4"]
+}`;
+
+  return callGemini({ systemInstruction, prompt, jsonMode: true });
+}
+
+export async function analyzeCompetitorReviews({ product, reviewsText }) {
+  const systemInstruction = buildProductBibleSystemPrompt(product);
+  const prompt = `Analyze the following 1-star and 2-star competitor reviews pasted by the user. Extract the top user frustrations, then turn them into 3 high-converting ad hooks (that position ${product.name} truthfully without breaking the DO NOT SAY list) and 2 actionable feature ideas.
+
+Competitor Reviews:
+"""
+${reviewsText}
+"""
+
+Return ONLY a valid JSON object with this exact shape:
+{
+  "topFrustrations": ["frustration 1", "frustration 2", "frustration 3", "frustration 4"],
+  "adHooks": [
+    { "title": "Hook Angle 1", "hook": "Exact 1-2 sentence ad hook", "angle": "Why it works" },
+    { "title": "Hook Angle 2", "hook": "Exact 1-2 sentence ad hook", "angle": "Why it works" },
+    { "title": "Hook Angle 3", "hook": "Exact 1-2 sentence ad hook", "angle": "Why it works" }
+  ],
+  "featureIdeas": [
+    { "title": "Feature Idea 1", "description": "What to build and how it beats competitors", "impact": "High / Medium" },
+    { "title": "Feature Idea 2", "description": "What to build and how it beats competitors", "impact": "High / Medium" }
+  ]
+}`;
+
+  return callGemini({ systemInstruction, prompt, jsonMode: true });
+}
+
+export async function generateLeadPitch({ product, lead }) {
+  const systemInstruction = buildProductBibleSystemPrompt(product);
+  const prompt = `Write a short, personalized, non-spammy outreach DM or email for this lead/creator.
+
+Lead Details:
+- Name: ${lead.name}
+- Platform / Handle: ${lead.platform}
+- Audience / Type: ${lead.followers}
+- Current Status: ${lead.status}
+- Context / Notes: ${lead.notes || 'None provided'}
+
+Rules:
+- Keep it under 120 words.
+- Sound like a real founder/builder, zero corporate fluff or pushy sales jargon.
+- Reference their platform/context naturally.
+- Include the product link (${product.url || ''}) naturally if appropriate, and end with a low-friction question.
+- Strictly obey the DO NOT SAY list.
+
+Return plain text only (no markdown code fences).`;
+
+  const pitch = await callGemini({ systemInstruction, prompt, jsonMode: false });
+  const det = runDeterministicQaCheck(pitch, product);
+  return {
+    pitch,
+    forbiddenFound: det.forbiddenFound,
+  };
+}
+
+export async function generateCeoBrief({ product, weeklyMetrics }) {
+  const systemInstruction = buildProductBibleSystemPrompt(product);
+  const metricsSummary = weeklyMetrics
+    .map(
+      (m) =>
+        `${m.week}: Installs=${m.installs}, Uninstalls=${m.uninstalls}, Net=${
+          m.installs - m.uninstalls
+        }, ActiveUsers=${m.activeUsers}, Revenue=$${m.revenue}`
+    )
+    .join('\n');
+
+  const prompt = `Act as a Chief Growth Officer delivering a concise CEO Daily Brief for "${product.name}".
+Analyze the weekly metrics below and identify trends, churn/drop-offs, and the #1 highest-leverage action for today.
+
+Weekly Metrics:
+${metricsSummary}
+
+Return ONLY a valid JSON object with this exact shape:
+{
+  "executiveSummary": "2-sentence snapshot of overall trajectory",
+  "whatsWorking": ["specific insight 1 backed by the numbers", "specific insight 2 backed by the numbers"],
+  "whereUsersDropOff": ["specific drop-off or churn observation backed by numbers", "secondary bottleneck"],
+  "topPriorityToday": {
+    "title": "Short imperative action title",
+    "rationale": "Why this single action has the highest ROI today",
+    "steps": ["step 1", "step 2", "step 3"]
+  }
+}`;
+
+  return callGemini({ systemInstruction, prompt, jsonMode: true });
+}
