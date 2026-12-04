@@ -1,6 +1,32 @@
 const DATA_STORAGE_KEY = 'uagh_app_data_v1';
 const SETTINGS_STORAGE_KEY = 'uagh_gemini_settings_v1';
 const SUPABASE_SETTINGS_KEY = 'uagh_supabase_settings_v1';
+const AUTOPILOT_MODES_KEY = 'uagh_autopilot_modes_v1';
+
+export const DEFAULT_AUTOPILOT_MODES = {
+  daily_content: 'APPROVAL',
+  crm_outreach: 'APPROVAL',
+  aso_spy: 'APPROVAL',
+  ceo_brief: 'FULL_AUTO',
+};
+
+export function loadAutopilotModes() {
+  try {
+    const raw = localStorage.getItem(AUTOPILOT_MODES_KEY);
+    if (!raw) return { ...DEFAULT_AUTOPILOT_MODES };
+    return { ...DEFAULT_AUTOPILOT_MODES, ...JSON.parse(raw) };
+  } catch {
+    return { ...DEFAULT_AUTOPILOT_MODES };
+  }
+}
+
+export function saveAutopilotModes(modes) {
+  try {
+    localStorage.setItem(AUTOPILOT_MODES_KEY, JSON.stringify(modes));
+  } catch (err) {
+    console.error('Failed to save autopilot modes:', err);
+  }
+}
 
 export const DEFAULT_MODEL = 'gemini-2.5-flash';
 

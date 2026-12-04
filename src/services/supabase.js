@@ -369,3 +369,34 @@ export async function logAgentAction({ productId = null, agentName, action, stat
     console.warn('Supabase agent_logs skipped:', err.message);
   }
 }
+
+export async function fetchAgentModesFromSupabase() {
+  if (!canSyncOnline()) return null;
+  try {
+    const client = getSupabaseClient();
+    const { data, error } = await client.from('agent_settings').select('agent_key, mode');
+    if (error || !data || data.length === 0) return null;
+    const map = {};
+    data.forEach((r) => {
+      map[r.agent_key] = r.mode;
+    });
+    return map;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAgentModesToSupabase(modes) {
+  if (!canSyncOnline()) return;
+  try {
+    const client = getSupabaseClient();
+    const rows = Object.entries(modes).map(([agent_key, mode]) => ({
+      agent_key,
+      mode,
+      updated_at: new Date().toISOString(),
+    }));
+    await client.from('agent_settings').upsert(rows, { onConflict: 'agent_key' });
+  } catch (err) {
+    console.warn('Supabase agent_settings sync skipped:', err.message);
+  }
+}

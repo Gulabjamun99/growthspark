@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import {
+  Bot,
   ChevronDown,
   Database,
   Download,
@@ -17,6 +18,7 @@ export default function TopBar({
   onSelectProduct,
   onOpenAddProduct,
   onOpenApiSettings,
+  onOpenAutopilotSettings,
   hasApiKey,
   hasSupabase,
   onExport,
@@ -76,8 +78,19 @@ export default function TopBar({
         </div>
       </div>
 
-      {/* Right: API Key, Export/Import, Theme */}
+      {/* Right: Autopilot, API Key, Export/Import, Theme */}
       <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onOpenAutopilotSettings}
+          title="Global Autopilot Settings"
+          aria-label="Global Autopilot Settings"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-300"
+        >
+          <Bot className="h-3.5 w-3.5" />
+          <span className="hidden md:inline">Autopilot</span>
+        </button>
+
         <button
           type="button"
           onClick={onOpenApiSettings}

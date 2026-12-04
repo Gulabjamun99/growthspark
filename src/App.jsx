@@ -5,6 +5,7 @@ import ApiKeyModal from './components/ApiKeyModal';
 import AsoSpyModule from './components/AsoSpyModule';
 import ContentFactoryModule from './components/ContentFactoryModule';
 import DailyAutopilotModule from './components/DailyAutopilotModule';
+import GlobalAutopilotModal from './components/GlobalAutopilotModal';
 import OutreachCrmModule from './components/OutreachCrmModule';
 import ProductBibleModule from './components/ProductBibleModule';
 import Sidebar from './components/Sidebar';
@@ -13,9 +14,11 @@ import {
   deleteContentItemFromSupabase,
   deleteLeadFromSupabase,
   deleteProductFromSupabase,
+  fetchAgentModesFromSupabase,
   fetchAllFromSupabase,
   logAgentAction,
   migrateLocalDataToSupabase,
+  saveAgentModesToSupabase,
   syncAnalyticsToSupabase,
   syncContentItemToSupabase,
   syncLeadToSupabase,
@@ -25,10 +28,12 @@ import {
 import {
   exportBackupJson,
   loadAppData,
+  loadAutopilotModes,
   loadGeminiSettings,
   loadSupabaseSettings,
   parseBackupJson,
   saveAppData,
+  saveAutopilotModes,
   saveGeminiSettings,
   saveSupabaseSettings,
 } from './utils/storage';
@@ -37,9 +42,11 @@ export default function App() {
   const [appData, setAppData] = useState(() => loadAppData());
   const [geminiSettings, setGeminiSettings] = useState(() => loadGeminiSettings());
   const [supabaseSettings, setSupabaseSettings] = useState(() => loadSupabaseSettings());
+  const [autopilotModes, setAutopilotModes] = useState(() => loadAutopilotModes());
   const [activeTab, setActiveTab] = useState('bible');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [apiModalOpen, setApiModalOpen] = useState(false);
+  const [autopilotModalOpen, setAutopilotModalOpen] = useState(false);
   const [addProductOpen, setAddProductOpen] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -76,6 +83,11 @@ export default function App() {
       .catch(() => {
         // Offline or unconfigured: keep localStorage data silently
       });
+    fetchAgentModesFromSupabase().then((remoteModes) => {
+      if (!cancelled && remoteModes) {
+        setAutopilotModes((prev) => ({ ...prev, ...remoteModes }));
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -98,6 +110,13 @@ export default function App() {
   const handleSaveSupabase = (next) => {
     setSupabaseSettings(next);
     saveSupabaseSettings(next);
+  };
+
+  const handleSaveAutopilotModes = (nextModes) => {
+    setAutopilotModes(nextModes);
+    saveAutopilotModes(nextModes);
+    saveAgentModesToSupabase(nextModes);
+    showToast('Global Autopilot modes saved.');
   };
 
   const handlePullFromSupabase = async () => {
@@ -203,6 +222,7 @@ export default function App() {
           onSelectProduct={(id) => setAppData((prev) => ({ ...prev, activeProductId: id }))}
           onOpenAddProduct={() => setAddProductOpen(true)}
           onOpenApiSettings={() => setApiModalOpen(true)}
+          onOpenAutopilotSettings={() => setAutopilotModalOpen(true)}
           hasApiKey={Boolean(geminiSettings.apiKey)}
           hasSupabase={Boolean(supabaseSettings.url && supabaseSettings.anonKey)}
           onExport={() => {
@@ -390,6 +410,14 @@ export default function App() {
           onSaveSupabase={handleSaveSupabase}
           onMigrateToSupabase={() => migrateLocalDataToSupabase(appData)}
           onPullFromSupabase={handlePullFromSupabase}
+        />
+      )}
+
+      {autopilotModalOpen && (
+        <GlobalAutopilotModal
+          onClose={() => setAutopilotModalOpen(false)}
+          modes={autopilotModes}
+          onSave={handleSaveAutopilotModes}
         />
       )}
 

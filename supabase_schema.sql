@@ -107,6 +107,20 @@ CREATE INDEX IF NOT EXISTS idx_analytics_logs_product ON analytics_logs(product_
 CREATE INDEX IF NOT EXISTS idx_agent_logs_created_at ON agent_logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_product_roadmap_product ON product_roadmap(product_id);
 
+-- 7. agent_settings (Global Autopilot per-agent mode: OFF / APPROVAL / FULL_AUTO)
+CREATE TABLE IF NOT EXISTS agent_settings (
+  agent_key TEXT PRIMARY KEY,
+  mode TEXT NOT NULL DEFAULT 'APPROVAL' CHECK (mode IN ('OFF', 'APPROVAL', 'FULL_AUTO')),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO agent_settings (agent_key, mode) VALUES
+  ('daily_content', 'APPROVAL'),
+  ('crm_outreach', 'APPROVAL'),
+  ('aso_spy', 'APPROVAL'),
+  ('ceo_brief', 'FULL_AUTO')
+ON CONFLICT (agent_key) DO NOTHING;
+
 -- Enable Row Level Security with permissive policy for zero-backend client-side anon key usage
 ALTER TABLE products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE content_calendar ENABLE ROW LEVEL SECURITY;
@@ -114,6 +128,7 @@ ALTER TABLE leads_crm ENABLE ROW LEVEL SECURITY;
 ALTER TABLE analytics_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE agent_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE product_roadmap ENABLE ROW LEVEL SECURITY;
+ALTER TABLE agent_settings ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Allow all on products" ON products FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow all on content_calendar" ON content_calendar FOR ALL USING (true) WITH CHECK (true);
@@ -121,3 +136,4 @@ CREATE POLICY "Allow all on leads_crm" ON leads_crm FOR ALL USING (true) WITH CH
 CREATE POLICY "Allow all on analytics_logs" ON analytics_logs FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow all on agent_logs" ON agent_logs FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow all on product_roadmap" ON product_roadmap FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Allow all on agent_settings" ON agent_settings FOR ALL USING (true) WITH CHECK (true);

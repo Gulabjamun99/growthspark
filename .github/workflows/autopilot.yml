@@ -1,0 +1,39 @@
+name: Universal AI Growth Hub — 24/7 Autopilot
+
+on:
+  schedule:
+    # 8:00 AM IST = 02:30 UTC daily (also keeps Supabase active)
+    - cron: '30 2 * * *'
+    # Every 2 hours
+    - cron: '0 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Which engine to run manually'
+        required: true
+        default: 'daily'
+        type: choice
+        options:
+          - daily
+          - hourly
+          - both
+
+jobs:
+  run-autopilot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Daily Engine (8:00 AM IST or manual)
+        if: github.event.schedule == '30 2 * * *' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.target == 'daily' || github.event.inputs.target == 'both'))
+        run: |
+          curl --fail --silent --show-error \
+            -X POST "${{ secrets.VERCEL_APP_URL }}/api/cron/daily-engine" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json"
+
+      - name: Trigger Hourly Engine (Every 2 hours or manual)
+        if: github.event.schedule == '0 */2 * * *' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.target == 'hourly' || github.event.inputs.target == 'both'))
+        run: |
+          curl --fail --silent --show-error \
+            -X POST "${{ secrets.VERCEL_APP_URL }}/api/cron/hourly-engine" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json"
