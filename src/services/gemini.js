@@ -182,15 +182,39 @@ async function callGemini({ systemInstruction, prompt, jsonMode = false }) {
   }
 
   if (jsonMode) {
-    try {
-      return JSON.parse(text);
-    } catch {
-      const cleaned = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-      return JSON.parse(cleaned);
-    }
+    return parseGeminiJson(text);
   }
 
   return text.trim();
+}
+
+function parseGeminiJson(rawText) {
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    let cleaned = String(rawText || '')
+      .replace(/```json\s*/gi, '')
+      .replace(/```/g, '')
+      .trim();
+
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+    }
+
+    // Remove trailing commas before } or ]
+    cleaned = cleaned.replace(/,\s*([}\]])/g, '$1');
+
+    try {
+      return JSON.parse(cleaned);
+    } catch {
+      throw new GeminiError(
+        'AI response formatting glitch (invalid JSON). Please click Generate again to retry.',
+        'API_ERROR'
+      );
+    }
+  }
 }
 
 export async function generateContentFactoryPost({

@@ -34,6 +34,13 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, ignored: true });
     }
 
+    // Security lock: only allow callbacks from the configured owner TELEGRAM_CHAT_ID
+    const allowedChatId = process.env.TELEGRAM_CHAT_ID;
+    const senderId = cb.from?.id || cb.message?.chat?.id;
+    if (allowedChatId && String(senderId) !== String(allowedChatId)) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized Telegram user' });
+    }
+
     const [decision, entityType, entityId] = String(cb.data).split(':');
     if (!['approve', 'reject'].includes(decision) || !entityType || !entityId) {
       return res.status(200).json({ ok: true, ignored: true });

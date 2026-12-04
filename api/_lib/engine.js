@@ -96,7 +96,12 @@ export async function callGeminiServer({ systemInstruction, prompt, jsonMode = f
         try {
           return JSON.parse(text);
         } catch {
-          return JSON.parse(text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
+          let cleaned = text.replace(/```json\s*/gi, '').replace(/```/g, '').trim();
+          const first = cleaned.indexOf('{');
+          const last = cleaned.lastIndexOf('}');
+          if (first !== -1 && last > first) cleaned = cleaned.slice(first, last + 1);
+          cleaned = cleaned.replace(/,\s*([}\]])/g, '$1');
+          return JSON.parse(cleaned);
         }
       }
 
