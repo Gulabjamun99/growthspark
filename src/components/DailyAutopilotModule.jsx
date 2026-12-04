@@ -378,6 +378,7 @@ export default function DailyAutopilotModule({
   onSaveDaily,
   onSaveToCalendar,
   onCreateTrackedLink,
+  onSaveProductLogo,
   onOpenApiSettings,
 }) {
   const [todayStr] = useState(() => new Date().toISOString().slice(0, 10));
@@ -437,11 +438,15 @@ export default function DailyAutopilotModule({
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      if (onSaveProductLogo) {
+        onSaveProductLogo(dataUrl);
+      }
       onSaveDaily({
         ...savedDaily,
         pack,
         checklist,
-        logoDataUrl: String(reader.result || ''),
+        logoDataUrl: dataUrl,
       });
     };
     reader.readAsDataURL(file);

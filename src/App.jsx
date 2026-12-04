@@ -297,6 +297,9 @@ export default function App() {
                 syncContentItemToSupabase(item);
               }}
               onCreateTrackedLink={handleCreateTrackedLink}
+              onSaveProductLogo={(logoDataUrl) =>
+                handleSaveProduct({ ...activeProduct, logoDataUrl })
+              }
               onOpenApiSettings={() => setApiModalOpen(true)}
             />
           )}
