@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   AlertOctagon,
   BookOpen,
   CheckCircle2,
   Eye,
+  ImagePlus,
   Plus,
   Save,
   ShieldAlert,
+  Smartphone,
   Trash2,
   X,
 } from 'lucide-react';
@@ -20,6 +22,10 @@ export default function ProductBibleModule({
 }) {
   const [form, setForm] = useState(() => ({
     ...product,
+    logoUrl: product.logoUrl || '',
+    logoDataUrl: product.logoDataUrl || '',
+    screenshotUrls: product.screenshotUrls || [],
+    screenshotDataUrls: product.screenshotDataUrls || [],
     coreFeatures: product.coreFeatures || [],
     competitors: [
       product.competitors?.[0] || '',
@@ -32,6 +38,33 @@ export default function ProductBibleModule({
   const [newForbidden, setNewForbidden] = useState('');
   const [savedBanner, setSavedBanner] = useState(false);
   const [showPromptPreview, setShowPromptPreview] = useState(false);
+  const logoInputRef = useRef(null);
+  const screenInputRef = useRef(null);
+
+  const handleUploadLogo = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setForm((prev) => ({ ...prev, logoDataUrl: String(reader.result || '') }));
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleUploadScreenshot = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setForm((prev) => ({
+        ...prev,
+        screenshotDataUrls: [...(prev.screenshotDataUrls || []), String(reader.result || '')].slice(0, 3),
+      }));
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   const handleAddFeature = () => {
     const val = newFeature.trim();
@@ -216,6 +249,111 @@ export default function ProductBibleModule({
                 placeholder="e.g., Freemium + ₹99/mo Pro + AdMob banner"
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               />
+            </div>
+          </div>
+
+          {/* Brand Assets: Real Logo & App Screenshots */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+            <h2 className="mb-1 text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Brand Assets (Original Logo &amp; App Screenshots)
+            </h2>
+            <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
+              Used directly inside Pamphlets &amp; Video Storyboards so nothing looks fake. Local
+              uploads stay in browser <code className="font-mono">localStorage</code> only (zero DB
+              binary storage).
+            </p>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    Company / App Logo
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => logoInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500"
+                  >
+                    <ImagePlus className="h-3 w-3" /> Upload Logo
+                  </button>
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadLogo}
+                    className="hidden"
+                  />
+                </div>
+                <input
+                  type="url"
+                  value={form.logoUrl || ''}
+                  onChange={(e) => setForm({ ...form, logoUrl: e.target.value })}
+                  placeholder="Or paste Logo Image URL..."
+                  className="mt-2.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+                {(form.logoDataUrl || form.logoUrl) && (
+                  <div className="mt-2.5 flex items-center gap-2">
+                    <img
+                      src={form.logoDataUrl || form.logoUrl}
+                      alt="Logo preview"
+                      className="h-10 w-10 rounded-lg border border-slate-200 object-cover dark:border-slate-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, logoDataUrl: '', logoUrl: '' })}
+                      className="text-[11px] font-medium text-rose-500 hover:underline"
+                    >
+                      Remove Logo
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    App Screenshots (Max 3)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => screenInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                  >
+                    <Smartphone className="h-3 w-3" /> Upload Screen
+                  </button>
+                  <input
+                    ref={screenInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadScreenshot}
+                    className="hidden"
+                  />
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {(form.screenshotDataUrls || []).map((src, idx) => (
+                    <div key={idx} className="relative">
+                      <img
+                        src={src}
+                        alt={`Screenshot ${idx + 1}`}
+                        className="h-16 w-10 rounded-lg border border-slate-300 object-cover dark:border-slate-700"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            screenshotDataUrls: prev.screenshotDataUrls.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        className="absolute -right-1.5 -top-1.5 rounded-full bg-rose-600 p-0.5 text-white"
+                        aria-label="Remove screenshot"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
 

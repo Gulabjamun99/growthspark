@@ -132,7 +132,7 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-async function downloadPamphletPng(product, pamphlet, themeKey, logoDataUrl) {
+async function downloadPamphletPng(product, pamphlet, themeKey, logoDataUrl, screenshotSrc) {
   const theme = PAMPHLET_THEMES[themeKey] || PAMPHLET_THEMES.indigo;
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
@@ -217,10 +217,12 @@ async function downloadPamphletPng(product, pamphlet, themeKey, logoDataUrl) {
     44
   );
 
-  // Feature card
+  // Feature card (narrower if real app screenshot mockup is rendered on the right)
   const cardTop = Math.max(y + 42, 600);
+  const hasScreen = Boolean(screenshotSrc);
+  const cardWidth = hasScreen ? 580 : 920;
   ctx.fillStyle = theme.cardBg;
-  drawRoundedRect(ctx, 80, cardTop, 920, 400, 28);
+  drawRoundedRect(ctx, 80, cardTop, cardWidth, 430, 28);
   ctx.fill();
   ctx.strokeStyle = theme.cardBorder;
   ctx.lineWidth = 2.5;
@@ -231,15 +233,44 @@ async function downloadPamphletPng(product, pamphlet, themeKey, logoDataUrl) {
     : (product.coreFeatures || []).slice(0, 3)
   ).slice(0, 3);
 
-  let by = cardTop + 78;
+  let by = cardTop + 74;
   bullets.forEach((b) => {
     ctx.fillStyle = theme.check;
-    ctx.font = 'bold 34px Inter, sans-serif';
-    ctx.fillText('✓', 124, by);
+    ctx.font = 'bold 30px Inter, sans-serif';
+    ctx.fillText('✓', 114, by);
     ctx.fillStyle = theme.text;
-    ctx.font = '600 30px Inter, sans-serif';
-    by = wrapCanvasText(ctx, b, 176, by, 780, 40) + 28;
+    ctx.font = hasScreen ? '600 26px Inter, sans-serif' : '600 30px Inter, sans-serif';
+    by = wrapCanvasText(ctx, b, 156, by, cardWidth - 105, 36) + 26;
   });
+
+  // Real App Screenshot Phone Mockup on right if available
+  if (hasScreen) {
+    const px = 695;
+    const py = cardTop - 15;
+    const pw = 305;
+    const ph = 460;
+    ctx.fillStyle = '#09090b';
+    drawRoundedRect(ctx, px, py, pw, ph, 32);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    await new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        ctx.save();
+        drawRoundedRect(ctx, px + 12, py + 14, pw - 24, ph - 28, 22);
+        ctx.clip();
+        ctx.drawImage(img, px + 12, py + 14, pw - 24, ph - 28);
+        ctx.restore();
+        resolve();
+      };
+      img.onerror = () => resolve();
+      img.src = screenshotSrc;
+    });
+  }
 
   // Google Play CTA Pill
   ctx.fillStyle = '#09090b';
@@ -307,7 +338,9 @@ export default function DailyAutopilotModule({
 
   const pack = savedDaily?.pack || null;
   const checklist = savedDaily?.checklist || {};
-  const logoDataUrl = savedDaily?.logoDataUrl || '';
+  const logoDataUrl = savedDaily?.logoDataUrl || product.logoDataUrl || product.logoUrl || '';
+  const screenshotSrc =
+    product.screenshotDataUrls?.[0] || product.screenshotUrls?.[0] || '';
 
   // Support both new videoPacks array and legacy single videoPack
   const videoList = pack?.videoPacks?.length
@@ -723,7 +756,13 @@ export default function DailyAutopilotModule({
                     <button
                       type="button"
                       onClick={() =>
-                        downloadPamphletPng(product, activePamphlet, pamphletTheme, logoDataUrl)
+                        downloadPamphletPng(
+                          product,
+                          activePamphlet,
+                          pamphletTheme,
+                          logoDataUrl,
+                          screenshotSrc
+                        )
                       }
                       className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
                     >
@@ -811,21 +850,33 @@ export default function DailyAutopilotModule({
                   </p>
                   <p className="mt-1.5 text-xs opacity-85">{activePamphlet.subheadline}</p>
 
-                  <div
-                    className="mt-4 space-y-2 rounded-xl border p-3 text-xs"
-                    style={{
-                      backgroundColor: activeTheme.cardBg,
-                      borderColor: activeTheme.cardBorder,
-                    }}
-                  >
-                    {(activePamphlet.bullets || []).map((b, i) => (
-                      <p key={i} className="flex items-start gap-2">
-                        <span className="font-bold" style={{ color: activeTheme.check }}>
-                          ✓
-                        </span>
-                        <span>{b}</span>
-                      </p>
-                    ))}
+                  <div className="mt-4 flex gap-3">
+                    <div
+                      className="flex-1 space-y-2 rounded-xl border p-3 text-xs"
+                      style={{
+                        backgroundColor: activeTheme.cardBg,
+                        borderColor: activeTheme.cardBorder,
+                      }}
+                    >
+                      {(activePamphlet.bullets || []).map((b, i) => (
+                        <p key={i} className="flex items-start gap-2">
+                          <span className="font-bold" style={{ color: activeTheme.check }}>
+                            ✓
+                          </span>
+                          <span>{b}</span>
+                        </p>
+                      ))}
+                    </div>
+
+                    {screenshotSrc && (
+                      <div className="w-24 shrink-0 overflow-hidden rounded-2xl border-2 border-white/30 bg-zinc-950 p-1 shadow-lg">
+                        <img
+                          src={screenshotSrc}
+                          alt="App Screenshot"
+                          className="h-36 w-full rounded-xl object-cover"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {/* Google Play Badge + Free CTA */}

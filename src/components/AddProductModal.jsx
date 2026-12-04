@@ -6,6 +6,8 @@ export default function AddProductModal({ isOpen, onClose, onCreate }) {
   const [type, setType] = useState('Android App');
   const [url, setUrl] = useState('');
   const [targetAudience, setTargetAudience] = useState('');
+  const [logoUrl, setLogoUrl] = useState('');
+  const [screenshotUrl, setScreenshotUrl] = useState('');
 
   if (!isOpen) return null;
 
@@ -17,6 +19,10 @@ export default function AddProductModal({ isOpen, onClose, onCreate }) {
       name: name.trim(),
       type,
       url: url.trim(),
+      logoUrl: logoUrl.trim(),
+      logoDataUrl: '',
+      screenshotUrls: screenshotUrl.trim() ? [screenshotUrl.trim()] : [],
+      screenshotDataUrls: [],
       targetAudience: targetAudience.trim(),
       coreFeatures: ['Core feature 1 (edit in Product Bible)'],
       pricingModel: 'Freemium',
@@ -26,6 +32,8 @@ export default function AddProductModal({ isOpen, onClose, onCreate }) {
     setName('');
     setUrl('');
     setTargetAudience('');
+    setLogoUrl('');
+    setScreenshotUrl('');
     onClose();
   };
 
@@ -100,6 +108,33 @@ export default function AddProductModal({ isOpen, onClose, onCreate }) {
               placeholder="e.g., Freelancers and solo founders"
               className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
             />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                App / Company Logo URL (Optional)
+              </label>
+              <input
+                type="url"
+                value={logoUrl}
+                onChange={(e) => setLogoUrl(e.target.value)}
+                placeholder="https://.../logo.png"
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                App Screenshot URL (Optional)
+              </label>
+              <input
+                type="url"
+                value={screenshotUrl}
+                onChange={(e) => setScreenshotUrl(e.target.value)}
+                placeholder="https://.../screen.png"
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+            </div>
           </div>
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
