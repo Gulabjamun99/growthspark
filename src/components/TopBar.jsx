@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import {
   ChevronDown,
+  Database,
   Download,
   KeyRound,
   Menu,
@@ -17,6 +18,7 @@ export default function TopBar({
   onOpenAddProduct,
   onOpenApiSettings,
   hasApiKey,
+  hasSupabase,
   onExport,
   onImportFile,
   theme,
@@ -79,6 +81,7 @@ export default function TopBar({
         <button
           type="button"
           onClick={onOpenApiSettings}
+          aria-label="API and Supabase Sync Settings"
           className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
             hasApiKey
               ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
@@ -87,6 +90,12 @@ export default function TopBar({
         >
           <KeyRound className="h-3.5 w-3.5" />
           <span className="hidden md:inline">{hasApiKey ? 'API Key Ready' : 'Set API Key'}</span>
+          {hasSupabase && (
+            <Database
+              className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400"
+              title="Supabase Sync Connected"
+            />
+          )}
         </button>
 
         <button

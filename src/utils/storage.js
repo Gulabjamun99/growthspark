@@ -1,5 +1,6 @@
 const DATA_STORAGE_KEY = 'uagh_app_data_v1';
 const SETTINGS_STORAGE_KEY = 'uagh_gemini_settings_v1';
+const SUPABASE_SETTINGS_KEY = 'uagh_supabase_settings_v1';
 
 export const DEFAULT_MODEL = 'gemini-2.5-flash';
 
@@ -198,6 +199,39 @@ export function saveGeminiSettings(settings) {
     );
   } catch (err) {
     console.error('Failed to save Gemini settings:', err);
+  }
+}
+
+export function loadSupabaseSettings() {
+  try {
+    const raw = localStorage.getItem(SUPABASE_SETTINGS_KEY);
+    if (!raw) {
+      return {
+        url: import.meta.env.VITE_SUPABASE_URL || '',
+        anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY || '',
+      };
+    }
+    const parsed = JSON.parse(raw);
+    return {
+      url: parsed.url || import.meta.env.VITE_SUPABASE_URL || '',
+      anonKey: parsed.anonKey || import.meta.env.VITE_SUPABASE_ANON_KEY || '',
+    };
+  } catch {
+    return { url: '', anonKey: '' };
+  }
+}
+
+export function saveSupabaseSettings(settings) {
+  try {
+    localStorage.setItem(
+      SUPABASE_SETTINGS_KEY,
+      JSON.stringify({
+        url: (settings.url || '').trim(),
+        anonKey: (settings.anonKey || '').trim(),
+      })
+    );
+  } catch (err) {
+    console.error('Failed to save Supabase settings:', err);
   }
 }
 

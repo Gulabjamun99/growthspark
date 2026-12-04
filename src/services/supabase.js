@@ -1,0 +1,371 @@
+import { createClient } from '@supabase/supabase-js';
+import { loadSupabaseSettings } from '../utils/storage';
+
+let cachedClient = null;
+let cachedKey = '';
+
+export function getSupabaseClient(overrideSettings = null) {
+  const { url, anonKey } = overrideSettings || loadSupabaseSettings();
+  const cleanUrl = (url || '').trim();
+  const cleanKey = (anonKey || '').trim();
+  if (!cleanUrl || !cleanKey) return null;
+
+  const cacheId = `${cleanUrl}::${cleanKey}`;
+  if (cachedClient && cachedKey === cacheId) {
+    return cachedClient;
+  }
+
+  cachedClient = createClient(cleanUrl, cleanKey, {
+    auth: { persistSession: false },
+  });
+  cachedKey = cacheId;
+  return cachedClient;
+}
+
+export function isSupabaseConfigured() {
+  const { url, anonKey } = loadSupabaseSettings();
+  return Boolean((url || '').trim() && (anonKey || '').trim());
+}
+
+function canSyncOnline() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
+  return isSupabaseConfigured();
+}
+
+function toProductRow(p) {
+  return {
+    id: p.id,
+    name: p.name || 'Untitled Product',
+    type: p.type || 'Android App',
+    url: p.url || '',
+    target_audience: p.targetAudience || '',
+    core_features: Array.isArray(p.coreFeatures) ? p.coreFeatures : [],
+    pricing_model: p.pricingModel || '',
+    competitors: Array.isArray(p.competitors) ? p.competitors.filter(Boolean) : [],
+    do_not_say: Array.isArray(p.doNotSay) ? p.doNotSay.filter(Boolean) : [],
+    safety_mode: p.safetyMode === 'AUTO_MODE' ? 'AUTO_MODE' : 'APPROVAL_MODE',
+    is_online: p.isOnline !== false,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function fromProductRow(r) {
+  return {
+    id: r.id,
+    name: r.name,
+    type: r.type || 'Android App',
+    url: r.url || '',
+    targetAudience: r.target_audience || '',
+    coreFeatures: Array.isArray(r.core_features) ? r.core_features : [],
+    pricingModel: r.pricing_model || '',
+    competitors: Array.isArray(r.competitors) ? r.competitors : [],
+    doNotSay: Array.isArray(r.do_not_say) ? r.do_not_say : [],
+    safetyMode: r.safety_mode || 'APPROVAL_MODE',
+    isOnline: r.is_online !== false,
+  };
+}
+
+function toContentRow(c) {
+  const validStatuses = ['Draft', 'Pending_Approval', 'Approved', 'Posted'];
+  return {
+    id: c.id,
+    product_id: c.productId,
+    feature: c.feature || '',
+    language: c.language || 'Hinglish',
+    format: c.format || '',
+    platform: c.platform || (c.format?.includes('WhatsApp') ? 'WhatsApp' : c.format?.includes('Telegram') ? 'Telegram' : 'Instagram/YouTube'),
+    content: c.content || '',
+    qa: c.qa && typeof c.qa === 'object' ? c.qa : {},
+    status: validStatuses.includes(c.status) ? c.status : 'Draft',
+    scheduled_at: c.scheduledAt || null,
+    created_at: c.createdAt || new Date().toISOString(),
+  };
+}
+
+function fromContentRow(r) {
+  return {
+    id: r.id,
+    productId: r.product_id,
+    feature: r.feature || '',
+    language: r.language || 'Hinglish',
+    format: r.format || '',
+    platform: r.platform || '',
+    content: r.content || '',
+    qa: r.qa || {},
+    status: r.status || 'Draft',
+    scheduledAt: r.scheduled_at || null,
+    createdAt: r.created_at || new Date().toISOString(),
+  };
+}
+
+function toLeadRow(l) {
+  const validStatuses = ['Cold', 'Warm', 'Hot', 'Converted'];
+  return {
+    id: l.id,
+    product_id: l.productId,
+    name: l.name || 'Unnamed Lead',
+    contact: l.contact || l.platform || '',
+    channel: l.channel || l.platform || '',
+    followers: l.followers || '',
+    status: validStatuses.includes(l.status) ? l.status : 'Cold',
+    last_contacted_at: l.lastContactedAt || null,
+    next_followup_at: l.nextFollowupAt || null,
+    notes: l.notes || '',
+    last_pitch: l.lastPitch || '',
+  };
+}
+
+function fromLeadRow(r) {
+  return {
+    id: r.id,
+    productId: r.product_id,
+    name: r.name,
+    platform: r.channel || r.contact || '',
+    contact: r.contact || '',
+    channel: r.channel || '',
+    followers: r.followers || '',
+    status: r.status || 'Cold',
+    lastContactedAt: r.last_contacted_at || null,
+    nextFollowupAt: r.next_followup_at || null,
+    notes: r.notes || '',
+    lastPitch: r.last_pitch || '',
+  };
+}
+
+function toAnalyticsRow(productId, m) {
+  return {
+    id: `${productId}__${m.id || m.week}`,
+    product_id: productId,
+    date: m.week || m.date || 'Week',
+    installs: Number(m.installs) || 0,
+    uninstalls: Number(m.uninstalls) || 0,
+    active_users: Number(m.activeUsers) || 0,
+    revenue: Number(m.revenue) || 0,
+    utm_source: m.utmSource || 'organic',
+    top_performing_hook: m.topPerformingHook || '',
+  };
+}
+
+export async function testSupabaseConnection(url, anonKey) {
+  const client = getSupabaseClient({ url, anonKey });
+  if (!client) {
+    throw new Error('Please enter both Supabase URL and Anon Key.');
+  }
+  const { error } = await client.from('products').select('id').limit(1);
+  if (error) {
+    throw new Error(error.message || 'Failed to connect to Supabase.');
+  }
+  return true;
+}
+
+export async function fetchAllFromSupabase() {
+  if (!canSyncOnline()) return null;
+  const client = getSupabaseClient();
+  if (!client) return null;
+
+  const [prodRes, calRes, leadRes, anaRes] = await Promise.all([
+    client.from('products').select('*').order('created_at', { ascending: true }),
+    client.from('content_calendar').select('*').order('created_at', { ascending: false }),
+    client.from('leads_crm').select('*').order('created_at', { ascending: false }),
+    client.from('analytics_logs').select('*').order('created_at', { ascending: true }),
+  ]);
+
+  if (prodRes.error) throw new Error(prodRes.error.message);
+
+  const products = (prodRes.data || []).map(fromProductRow);
+  const contentCalendar = (calRes.data || []).map(fromContentRow);
+  const leads = (leadRes.data || []).map(fromLeadRow);
+
+  const analytics = {};
+  (anaRes.data || []).forEach((row) => {
+    if (!analytics[row.product_id]) analytics[row.product_id] = [];
+    analytics[row.product_id].push({
+      id: row.id.replace(`${row.product_id}__`, ''),
+      week: row.date,
+      installs: row.installs,
+      uninstalls: row.uninstalls,
+      activeUsers: row.active_users,
+      revenue: Number(row.revenue) || 0,
+      utmSource: row.utm_source || 'organic',
+      topPerformingHook: row.top_performing_hook || '',
+    });
+  });
+
+  return { products, contentCalendar, leads, analytics };
+}
+
+export async function migrateLocalDataToSupabase(appData) {
+  const client = getSupabaseClient();
+  if (!client) {
+    throw new Error('Supabase is not configured. Save your URL and Anon Key first.');
+  }
+
+  const productRows = (appData.products || []).map(toProductRow);
+  if (productRows.length > 0) {
+    const { error } = await client.from('products').upsert(productRows, { onConflict: 'id' });
+    if (error) throw new Error(`Products migration failed: ${error.message}`);
+  }
+
+  const validProductIds = new Set(productRows.map((p) => p.id));
+
+  const calendarRows = (appData.contentCalendar || [])
+    .filter((c) => validProductIds.has(c.productId))
+    .map(toContentRow);
+  if (calendarRows.length > 0) {
+    const { error } = await client
+      .from('content_calendar')
+      .upsert(calendarRows, { onConflict: 'id' });
+    if (error) throw new Error(`Content Calendar migration failed: ${error.message}`);
+  }
+
+  const leadRows = (appData.leads || [])
+    .filter((l) => validProductIds.has(l.productId))
+    .map(toLeadRow);
+  if (leadRows.length > 0) {
+    const { error } = await client.from('leads_crm').upsert(leadRows, { onConflict: 'id' });
+    if (error) throw new Error(`Leads CRM migration failed: ${error.message}`);
+  }
+
+  const analyticsRows = [];
+  Object.entries(appData.analytics || {}).forEach(([productId, rows]) => {
+    if (!validProductIds.has(productId)) return;
+    (rows || []).forEach((m) => analyticsRows.push(toAnalyticsRow(productId, m)));
+  });
+  if (analyticsRows.length > 0) {
+    const { error } = await client
+      .from('analytics_logs')
+      .upsert(analyticsRows, { onConflict: 'id' });
+    if (error) throw new Error(`Analytics migration failed: ${error.message}`);
+  }
+
+  await logAgentAction({
+    productId: appData.activeProductId || null,
+    agentName: 'System',
+    action: 'migrate_local_to_supabase',
+    status: 'success',
+    details: {
+      products: productRows.length,
+      contentCalendar: calendarRows.length,
+      leads: leadRows.length,
+      analytics: analyticsRows.length,
+    },
+  });
+
+  return {
+    products: productRows.length,
+    contentCalendar: calendarRows.length,
+    leads: leadRows.length,
+    analytics: analyticsRows.length,
+  };
+}
+
+export async function syncProductToSupabase(product) {
+  if (!canSyncOnline()) return;
+  try {
+    const client = getSupabaseClient();
+    await client.from('products').upsert(toProductRow(product), { onConflict: 'id' });
+  } catch (err) {
+    console.warn('Supabase product sync skipped (offline fallback):', err.message);
+  }
+}
+
+export async function deleteProductFromSupabase(productId) {
+  if (!canSyncOnline()) return;
+  try {
+    const client = getSupabaseClient();
+    await client.from('products').delete().eq('id', productId);
+  } catch (err) {
+    console.warn('Supabase product delete skipped:', err.message);
+  }
+}
+
+export async function syncContentItemToSupabase(item) {
+  if (!canSyncOnline()) return;
+  try {
+    const client = getSupabaseClient();
+    await client.from('content_calendar').upsert(toContentRow(item), { onConflict: 'id' });
+  } catch (err) {
+    console.warn('Supabase content sync skipped:', err.message);
+  }
+}
+
+export async function deleteContentItemFromSupabase(id) {
+  if (!canSyncOnline()) return;
+  try {
+    const client = getSupabaseClient();
+    await client.from('content_calendar').delete().eq('id', id);
+  } catch (err) {
+    console.warn('Supabase content delete skipped:', err.message);
+  }
+}
+
+export async function syncLeadToSupabase(lead) {
+  if (!canSyncOnline()) return;
+  try {
+    const client = getSupabaseClient();
+    await client.from('leads_crm').upsert(toLeadRow(lead), { onConflict: 'id' });
+  } catch (err) {
+    console.warn('Supabase lead sync skipped:', err.message);
+  }
+}
+
+export async function deleteLeadFromSupabase(id) {
+  if (!canSyncOnline()) return;
+  try {
+    const client = getSupabaseClient();
+    await client.from('leads_crm').delete().eq('id', id);
+  } catch (err) {
+    console.warn('Supabase lead delete skipped:', err.message);
+  }
+}
+
+export async function syncAnalyticsToSupabase(productId, metricsArray) {
+  if (!canSyncOnline()) return;
+  try {
+    const client = getSupabaseClient();
+    await client.from('analytics_logs').delete().eq('product_id', productId);
+    const rows = (metricsArray || []).map((m) => toAnalyticsRow(productId, m));
+    if (rows.length > 0) {
+      await client.from('analytics_logs').upsert(rows, { onConflict: 'id' });
+    }
+  } catch (err) {
+    console.warn('Supabase analytics sync skipped:', err.message);
+  }
+}
+
+export async function syncRoadmapIdeasToSupabase(productId, featureIdeas) {
+  if (!canSyncOnline() || !Array.isArray(featureIdeas) || featureIdeas.length === 0) return;
+  try {
+    const client = getSupabaseClient();
+    const rows = featureIdeas.map((idea, idx) => ({
+      id: `rm-${productId}-${Date.now()}-${idx}`,
+      product_id: productId,
+      pain_point: idea.title || 'Competitor Gap',
+      frequency_count: 1,
+      suggested_fix: idea.description || '',
+      priority_score: idea.impact === 'High' ? 90 : 65,
+      status: 'Open',
+    }));
+    await client.from('product_roadmap').upsert(rows, { onConflict: 'id' });
+  } catch (err) {
+    console.warn('Supabase roadmap sync skipped:', err.message);
+  }
+}
+
+export async function logAgentAction({ productId = null, agentName, action, status = 'success', details = {} }) {
+  if (!canSyncOnline()) return;
+  try {
+    const client = getSupabaseClient();
+    await client.from('agent_logs').insert({
+      product_id: productId,
+      agent_name: agentName,
+      action,
+      status,
+      details,
+    });
+  } catch (err) {
+    console.warn('Supabase agent_logs skipped:', err.message);
+  }
+}

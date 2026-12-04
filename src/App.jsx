@@ -10,17 +10,33 @@ import ProductBibleModule from './components/ProductBibleModule';
 import Sidebar from './components/Sidebar';
 import TopBar from './components/TopBar';
 import {
+  deleteContentItemFromSupabase,
+  deleteLeadFromSupabase,
+  deleteProductFromSupabase,
+  fetchAllFromSupabase,
+  logAgentAction,
+  migrateLocalDataToSupabase,
+  syncAnalyticsToSupabase,
+  syncContentItemToSupabase,
+  syncLeadToSupabase,
+  syncProductToSupabase,
+  syncRoadmapIdeasToSupabase,
+} from './services/supabase';
+import {
   exportBackupJson,
   loadAppData,
   loadGeminiSettings,
+  loadSupabaseSettings,
   parseBackupJson,
   saveAppData,
   saveGeminiSettings,
+  saveSupabaseSettings,
 } from './utils/storage';
 
 export default function App() {
   const [appData, setAppData] = useState(() => loadAppData());
   const [geminiSettings, setGeminiSettings] = useState(() => loadGeminiSettings());
+  const [supabaseSettings, setSupabaseSettings] = useState(() => loadSupabaseSettings());
   const [activeTab, setActiveTab] = useState('bible');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [apiModalOpen, setApiModalOpen] = useState(false);
@@ -40,6 +56,31 @@ export default function App() {
     }
   }, [appData.theme]);
 
+  // Hydrate from Supabase on startup if configured & online (localStorage fallback if offline)
+  useEffect(() => {
+    let cancelled = false;
+    fetchAllFromSupabase()
+      .then((remote) => {
+        if (cancelled || !remote || remote.products.length === 0) return;
+        setAppData((prev) => ({
+          ...prev,
+          products: remote.products,
+          activeProductId: remote.products.some((p) => p.id === prev.activeProductId)
+            ? prev.activeProductId
+            : remote.products[0].id,
+          contentCalendar: remote.contentCalendar,
+          leads: remote.leads,
+          analytics: remote.analytics,
+        }));
+      })
+      .catch(() => {
+        // Offline or unconfigured: keep localStorage data silently
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const showToast = (message, isError = false) => {
     setToast({ message, isError });
     setTimeout(() => setToast(null), 3000);
@@ -54,12 +95,42 @@ export default function App() {
     showToast('Gemini API settings saved.');
   };
 
+  const handleSaveSupabase = (next) => {
+    setSupabaseSettings(next);
+    saveSupabaseSettings(next);
+  };
+
+  const handlePullFromSupabase = async () => {
+    const remote = await fetchAllFromSupabase();
+    if (!remote || remote.products.length === 0) {
+      throw new Error('No products found in Supabase yet. Try migrating local data first.');
+    }
+    setAppData((prev) => ({
+      ...prev,
+      products: remote.products,
+      activeProductId: remote.products.some((p) => p.id === prev.activeProductId)
+        ? prev.activeProductId
+        : remote.products[0].id,
+      contentCalendar: remote.contentCalendar,
+      leads: remote.leads,
+      analytics: remote.analytics,
+    }));
+    showToast('Synced latest data from Supabase.');
+  };
+
   const handleCreateProduct = (newProd) => {
     setAppData((prev) => ({
       ...prev,
       products: [...prev.products, newProd],
       activeProductId: newProd.id,
     }));
+    syncProductToSupabase(newProd);
+    logAgentAction({
+      productId: newProd.id,
+      agentName: 'ProductBible',
+      action: 'create_product',
+      details: { name: newProd.name },
+    });
     setActiveTab('bible');
     showToast(`Created "${newProd.name}".`);
   };
@@ -69,6 +140,12 @@ export default function App() {
       ...prev,
       products: prev.products.map((p) => (p.id === updatedProduct.id ? updatedProduct : p)),
     }));
+    syncProductToSupabase(updatedProduct);
+    logAgentAction({
+      productId: updatedProduct.id,
+      agentName: 'ProductBible',
+      action: 'update_product_bible',
+    });
   };
 
   const handleDeleteProduct = (productId) => {
@@ -81,6 +158,7 @@ export default function App() {
         activeProductId: remaining[0].id,
       };
     });
+    deleteProductFromSupabase(productId);
     showToast('Product deleted.');
   };
 
@@ -126,6 +204,7 @@ export default function App() {
           onOpenAddProduct={() => setAddProductOpen(true)}
           onOpenApiSettings={() => setApiModalOpen(true)}
           hasApiKey={Boolean(geminiSettings.apiKey)}
+          hasSupabase={Boolean(supabaseSettings.url && supabaseSettings.anonKey)}
           onExport={() => {
             exportBackupJson(appData);
             showToast('Backup JSON exported.');
@@ -147,18 +226,27 @@ export default function App() {
               key={activeProduct.id}
               product={activeProduct}
               savedDaily={productDaily}
-              onSaveDaily={(dailyData) =>
+              onSaveDaily={(dailyData) => {
                 setAppData((prev) => ({
                   ...prev,
                   dailyPacks: { ...(prev.dailyPacks || {}), [activeProduct.id]: dailyData },
-                }))
-              }
-              onSaveToCalendar={(item) =>
+                }));
+                if (dailyData?.pack) {
+                  logAgentAction({
+                    productId: activeProduct.id,
+                    agentName: 'DailyAutopilot',
+                    action: 'generate_daily_pack',
+                    details: { theme: dailyData.pack.dailyTheme || '' },
+                  });
+                }
+              }}
+              onSaveToCalendar={(item) => {
                 setAppData((prev) => ({
                   ...prev,
                   contentCalendar: [item, ...prev.contentCalendar],
-                }))
-              }
+                }));
+                syncContentItemToSupabase(item);
+              }}
               onOpenApiSettings={() => setApiModalOpen(true)}
             />
           )}
@@ -178,26 +266,36 @@ export default function App() {
               key={activeProduct.id}
               product={activeProduct}
               calendarItems={productCalendar}
-              onSaveToCalendar={(item) =>
+              onSaveToCalendar={(item) => {
                 setAppData((prev) => ({
                   ...prev,
                   contentCalendar: [item, ...prev.contentCalendar],
-                }))
-              }
-              onUpdateStatus={(id, status) =>
-                setAppData((prev) => ({
-                  ...prev,
-                  contentCalendar: prev.contentCalendar.map((c) =>
+                }));
+                syncContentItemToSupabase(item);
+                logAgentAction({
+                  productId: activeProduct.id,
+                  agentName: 'ContentFactory',
+                  action: 'save_content',
+                  details: { format: item.format, status: item.status },
+                });
+              }}
+              onUpdateStatus={(id, status) => {
+                setAppData((prev) => {
+                  const nextCal = prev.contentCalendar.map((c) =>
                     c.id === id ? { ...c, status } : c
-                  ),
-                }))
-              }
-              onDeleteItem={(id) =>
+                  );
+                  const updated = nextCal.find((c) => c.id === id);
+                  if (updated) syncContentItemToSupabase(updated);
+                  return { ...prev, contentCalendar: nextCal };
+                });
+              }}
+              onDeleteItem={(id) => {
                 setAppData((prev) => ({
                   ...prev,
                   contentCalendar: prev.contentCalendar.filter((c) => c.id !== id),
-                }))
-              }
+                }));
+                deleteContentItemFromSupabase(id);
+              }}
               onOpenApiSettings={() => setApiModalOpen(true)}
             />
           )}
@@ -207,12 +305,20 @@ export default function App() {
               key={activeProduct.id}
               product={activeProduct}
               savedAso={productAso}
-              onSaveAso={(asoData) =>
+              onSaveAso={(asoData) => {
                 setAppData((prev) => ({
                   ...prev,
                   asoResults: { ...prev.asoResults, [activeProduct.id]: asoData },
-                }))
-              }
+                }));
+                if (asoData?.spy?.featureIdeas?.length) {
+                  syncRoadmapIdeasToSupabase(activeProduct.id, asoData.spy.featureIdeas);
+                }
+                logAgentAction({
+                  productId: activeProduct.id,
+                  agentName: 'AsoSpy',
+                  action: 'update_aso_or_spy',
+                });
+              }}
               onOpenApiSettings={() => setApiModalOpen(true)}
             />
           )}
@@ -222,21 +328,25 @@ export default function App() {
               key={activeProduct.id}
               product={activeProduct}
               leads={productLeads}
-              onAddLead={(lead) =>
-                setAppData((prev) => ({ ...prev, leads: [lead, ...prev.leads] }))
-              }
-              onUpdateLead={(id, patch) =>
-                setAppData((prev) => ({
-                  ...prev,
-                  leads: prev.leads.map((l) => (l.id === id ? { ...l, ...patch } : l)),
-                }))
-              }
-              onDeleteLead={(id) =>
+              onAddLead={(lead) => {
+                setAppData((prev) => ({ ...prev, leads: [lead, ...prev.leads] }));
+                syncLeadToSupabase(lead);
+              }}
+              onUpdateLead={(id, patch) => {
+                setAppData((prev) => {
+                  const nextLeads = prev.leads.map((l) => (l.id === id ? { ...l, ...patch } : l));
+                  const updated = nextLeads.find((l) => l.id === id);
+                  if (updated) syncLeadToSupabase(updated);
+                  return { ...prev, leads: nextLeads };
+                });
+              }}
+              onDeleteLead={(id) => {
                 setAppData((prev) => ({
                   ...prev,
                   leads: prev.leads.filter((l) => l.id !== id),
-                }))
-              }
+                }));
+                deleteLeadFromSupabase(id);
+              }}
               onOpenApiSettings={() => setApiModalOpen(true)}
             />
           )}
@@ -247,18 +357,24 @@ export default function App() {
               product={activeProduct}
               metrics={productMetrics}
               savedBrief={productBrief}
-              onSaveMetrics={(nextMetrics) =>
+              onSaveMetrics={(nextMetrics) => {
                 setAppData((prev) => ({
                   ...prev,
                   analytics: { ...prev.analytics, [activeProduct.id]: nextMetrics },
-                }))
-              }
-              onSaveBrief={(brief) =>
+                }));
+                syncAnalyticsToSupabase(activeProduct.id, nextMetrics);
+              }}
+              onSaveBrief={(brief) => {
                 setAppData((prev) => ({
                   ...prev,
                   ceoBriefs: { ...prev.ceoBriefs, [activeProduct.id]: brief },
-                }))
-              }
+                }));
+                logAgentAction({
+                  productId: activeProduct.id,
+                  agentName: 'CeoBrief',
+                  action: 'generate_ceo_brief',
+                });
+              }}
               onOpenApiSettings={() => setApiModalOpen(true)}
             />
           )}
@@ -270,6 +386,10 @@ export default function App() {
           onClose={() => setApiModalOpen(false)}
           settings={geminiSettings}
           onSave={handleSaveSettings}
+          supabaseSettings={supabaseSettings}
+          onSaveSupabase={handleSaveSupabase}
+          onMigrateToSupabase={() => migrateLocalDataToSupabase(appData)}
+          onPullFromSupabase={handlePullFromSupabase}
         />
       )}
 
