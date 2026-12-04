@@ -86,6 +86,36 @@ const PAMPHLET_THEMES = {
     ctaText: '#ffffff',
     previewClass: 'from-slate-50 via-indigo-50 to-indigo-100 text-slate-900',
   },
+  coral: {
+    name: 'Warm Sunset Coral',
+    bg1: '#4c0519',
+    bg2: '#881337',
+    bg3: '#be123c',
+    accent: '#fde047',
+    text: '#ffffff',
+    subtext: '#ffe4e6',
+    cardBg: 'rgba(255,255,255,0.1)',
+    cardBorder: 'rgba(253,164,175,0.45)',
+    check: '#6ee7b7',
+    ctaBg: '#f43f5e',
+    ctaText: '#ffffff',
+    previewClass: 'from-rose-950 via-rose-900 to-pink-800 text-white',
+  },
+  cream: {
+    name: 'Warm Cream & Ink',
+    bg1: '#fffbeb',
+    bg2: '#fef3c7',
+    bg3: '#fde68a',
+    accent: '#b45309',
+    text: '#1c1917',
+    subtext: '#57534e',
+    cardBg: 'rgba(255,255,255,0.92)',
+    cardBorder: 'rgba(217,119,6,0.35)',
+    check: '#059669',
+    ctaBg: '#1c1917',
+    ctaText: '#ffffff',
+    previewClass: 'from-amber-50 via-orange-50 to-amber-100 text-stone-900',
+  },
 };
 
 const DEFAULT_CHECKLIST = [
@@ -408,6 +438,9 @@ export default function DailyAutopilotModule({
       });
       setActiveVideoIdx(0);
       setActivePamphletIdx(0);
+      if (result?.pamphlets?.[0]?.recommendedTheme && PAMPHLET_THEMES[result.pamphlets[0].recommendedTheme]) {
+        setPamphletTheme(result.pamphlets[0].recommendedTheme);
+      }
     } catch (err) {
       setError(err);
     } finally {
@@ -849,6 +882,19 @@ export default function DailyAutopilotModule({
                     {activePamphlet.headline}
                   </p>
                   <p className="mt-1.5 text-xs opacity-85">{activePamphlet.subheadline}</p>
+
+                  {activePamphlet.beforeText && activePamphlet.afterText && (
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+                      <div className="rounded-lg bg-rose-500/20 px-2.5 py-1.5">
+                        <span className="font-bold text-rose-300">Before:</span>{' '}
+                        <span className="opacity-90">{activePamphlet.beforeText}</span>
+                      </div>
+                      <div className="rounded-lg bg-emerald-500/20 px-2.5 py-1.5">
+                        <span className="font-bold text-emerald-300">After:</span>{' '}
+                        <span className="opacity-90">{activePamphlet.afterText}</span>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="mt-4 flex gap-3">
                     <div

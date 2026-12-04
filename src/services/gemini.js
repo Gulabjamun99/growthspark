@@ -399,78 +399,99 @@ export async function generateDailyAutopilotPack({
       source: 'daily_autopilot',
       campaign: dateStr,
     });
-  const prompt = `Act as a Full-Stack Growth Team running the daily growth engine for "${product.name}" on ${dateStr}.
-Your job is to research 2 distinct daily user/competitor pain points and produce:
-- 2 complete 30-second vertical video packs (Instagram Reel / YouTube Short) with scene-by-scene storyboards AND a ready-to-paste Google Veo / Flow cinematic video prompt for each.
-- 2 problem-matched promotional pamphlet designs (1 for each pain point) with Google Play download CTA.
-- 1 WhatsApp/Telegram forwardable message.
+
+  const dailyStyles = [
+    'Relatable Slice-of-Life Story / Everyday Chaos (funny & human)',
+    'Before vs After Split Comparison (messy old habit vs calm new way)',
+    'POV / Day-in-the-Life Micro-Vlog (10-second morning routine)',
+    '3 Common Mistakes People Make Every Month (curiosity hook)',
+    'Honest Myth-Buster / Friendly Advice (zero salesy tone)',
+    'Trending Fast-Cut Problem-Solution Reel (high retention)',
+  ];
+  const dayIndex = new Date(dateStr).getDate() % dailyStyles.length;
+  const todaysCreativeStyle = dailyStyles[dayIndex];
+
+  const prompt = `Act as a Creative Growth Director & Consumer Psychologist running the daily growth engine for "${product.name}" on ${dateStr}.
+Today's Creative Style & Format: "${todaysCreativeStyle}".
+Do NOT repeat generic corporate templates. Write like a real human talking to a friend about normal day-to-day life problems!
 
 Language for scripts, captions & pamphlet copy: ${language}
-(Note: keep "googleVeoPrompt" in crisp English visual directions so Google Veo / Flow renders it accurately.)
+(Keep "googleVeoPrompt" in crisp English visual directions.)
 
 Requirements:
-1. Pick 2 DIFFERENT pain points or competitor weaknesses relevant to ${(product.competitors || []).filter(Boolean).join(', ') || 'competitors'} and ${product.targetAudience || 'target users'}.
-2. Include this exact UTM-tracked product link (${trackedUrl || product.url || ''}) in the YouTube pinned comments and WhatsApp/Telegram post.
-3. Strictly obey the DO NOT SAY list and never invent unverified features.
+1. Study today's market mood and pick 2 DIFFERENT everyday real-life moments/pain points relevant to ${(product.competitors || []).filter(Boolean).join(', ') || 'old habits'} and ${product.targetAudience || 'target users'}.
+2. Make Video 1 & Video 2 feel like authentic, trending Reels/Shorts (natural pauses, relatable emotions, everyday examples — zero robotic marketing words).
+3. Make the 2 Pamphlets feel warm, human, and attractive for normal people (relatable everyday headline, simple human benefits, natural CTA). Pick a recommendedTheme from ["indigo", "emerald", "saffron", "clean", "coral", "cream"] and layoutStyle from ["phone_showcase", "before_after", "story_poster"].
+4. Include this exact UTM-tracked product link (${trackedUrl || product.url || ''}) in the YouTube pinned comments and WhatsApp/Telegram post.
+5. Strictly obey the DO NOT SAY list and never invent unverified features.
 
 Return ONLY a valid JSON object with this exact shape:
 {
-  "dailyTheme": "Short catchy theme for today",
+  "dailyTheme": "Catchy human theme for today",
+  "creativeStyle": "${todaysCreativeStyle}",
   "competitorResearch": {
-    "painPoint": "Primary competitor frustration targeted today",
-    "whyItConverts": "1-2 sentence explanation of why these 2 angles drive installs today"
+    "painPoint": "Real everyday frustration users face today",
+    "whyItConverts": "1-2 sentence consumer insight explaining why this resonates today"
   },
   "videoPacks": [
     {
-      "label": "Video 1 • Pain Point Angle",
-      "painPoint": "Specific problem solved in Video 1",
-      "hook3Sec": "Exact punchy 3-second opening line",
-      "fullScript": "Complete spoken script in ${language}",
-      "googleVeoPrompt": "Detailed 9:16 vertical cinematic video prompt for Google Veo / Flow (lighting, Indian household/user setting, smartphone screen focus, no text glitches)",
+      "label": "Video 1 • ${todaysCreativeStyle}",
+      "painPoint": "Specific everyday moment in Video 1",
+      "hook3Sec": "Natural, scroll-stopping 3-second opening line",
+      "fullScript": "Complete natural spoken script in ${language}",
+      "googleVeoPrompt": "Detailed 9:16 vertical cinematic video prompt for Google Veo / Flow (warm natural lighting, real Indian home/daily life setting, smartphone in hand, authentic human emotion)",
       "storyboard": [
-        { "time": "0-3s", "visual": "What to show on screen", "textOverlay": "Bold text on screen", "voiceover": "Spoken line" },
-        { "time": "3-12s", "visual": "App screen recording shot", "textOverlay": "Key benefit text", "voiceover": "Spoken line" },
-        { "time": "12-22s", "visual": "Feature demo shot", "textOverlay": "Proof/demo text", "voiceover": "Spoken line" },
-        { "time": "22-30s", "visual": "End CTA screen with Google Play badge", "textOverlay": "Download on Google Play", "voiceover": "CTA line" }
+        { "time": "0-3s", "visual": "Relatable real-life visual", "textOverlay": "Short punchy text", "voiceover": "Spoken line" },
+        { "time": "3-12s", "visual": "App screen recording / real moment", "textOverlay": "Key benefit text", "voiceover": "Spoken line" },
+        { "time": "12-22s", "visual": "Feature demo shot", "textOverlay": "Proof/relief text", "voiceover": "Spoken line" },
+        { "time": "22-30s", "visual": "End CTA screen with Google Play badge", "textOverlay": "Try Free on Google Play", "voiceover": "Friendly CTA line" }
       ],
-      "instagramCaption": "Engaging caption + 8-10 high-reach hashtags",
-      "youtubeTitle": "Click-worthy Shorts title under 70 chars",
-      "youtubePinnedComment": "Short pinned comment with ${product.url || 'product link'}"
+      "instagramCaption": "Conversational caption + 8-10 trending hashtags",
+      "youtubeTitle": "Curiosity-driven Shorts title under 70 chars",
+      "youtubePinnedComment": "Friendly pinned comment with ${trackedUrl || product.url || 'product link'}"
     },
     {
-      "label": "Video 2 • Feature Demo Angle",
-      "painPoint": "Specific problem solved in Video 2",
-      "hook3Sec": "Exact punchy 3-second opening line",
-      "fullScript": "Complete spoken script in ${language}",
+      "label": "Video 2 • Alternative Trending Angle",
+      "painPoint": "Different everyday moment in Video 2",
+      "hook3Sec": "Natural, scroll-stopping 3-second opening line",
+      "fullScript": "Complete natural spoken script in ${language}",
       "googleVeoPrompt": "Detailed 9:16 vertical cinematic video prompt for Google Veo / Flow",
       "storyboard": [
-        { "time": "0-3s", "visual": "What to show on screen", "textOverlay": "Bold text on screen", "voiceover": "Spoken line" },
-        { "time": "3-12s", "visual": "App screen recording shot", "textOverlay": "Key benefit text", "voiceover": "Spoken line" },
-        { "time": "12-22s", "visual": "Feature demo shot", "textOverlay": "Proof/demo text", "voiceover": "Spoken line" },
-        { "time": "22-30s", "visual": "End CTA screen with Google Play badge", "textOverlay": "Download on Google Play", "voiceover": "CTA line" }
+        { "time": "0-3s", "visual": "Relatable real-life visual", "textOverlay": "Short punchy text", "voiceover": "Spoken line" },
+        { "time": "3-12s", "visual": "App screen recording / real moment", "textOverlay": "Key benefit text", "voiceover": "Spoken line" },
+        { "time": "12-22s", "visual": "Feature demo shot", "textOverlay": "Proof/relief text", "voiceover": "Spoken line" },
+        { "time": "22-30s", "visual": "End CTA screen with Google Play badge", "textOverlay": "Try Free on Google Play", "voiceover": "Friendly CTA line" }
       ],
-      "instagramCaption": "Engaging caption + 8-10 high-reach hashtags",
-      "youtubeTitle": "Click-worthy Shorts title under 70 chars",
-      "youtubePinnedComment": "Short pinned comment with ${product.url || 'product link'}"
+      "instagramCaption": "Conversational caption + 8-10 trending hashtags",
+      "youtubeTitle": "Curiosity-driven Shorts title under 70 chars",
+      "youtubePinnedComment": "Friendly pinned comment with ${trackedUrl || product.url || 'product link'}"
     }
   ],
   "pamphlets": [
     {
-      "badge": "PROBLEM #1 SOLVED",
-      "headline": "Short bold 5-7 word flyer headline",
-      "subheadline": "1 short sentence showing how ${product.name} fixes it",
-      "bullets": ["Short punchy benefit 1", "Short punchy benefit 2", "Short punchy benefit 3"],
+      "badge": "REAL LIFE PROBLEM #1",
+      "recommendedTheme": "coral",
+      "layoutStyle": "phone_showcase",
+      "beforeText": "Purana headache (e.g., Dairy & WhatsApp mein khoya hisaab)",
+      "afterText": "Naya sukoon (e.g., 10 sec mein sab clear & synced)",
+      "headline": "Short relatable 5-7 word human headline",
+      "subheadline": "1 warm everyday sentence showing how ${product.name} makes life easier",
+      "bullets": ["Simple human benefit 1", "Simple human benefit 2", "Simple human benefit 3"],
       "cta": "Download Free on Google Play"
     },
     {
-      "badge": "PROBLEM #2 SOLVED",
-      "headline": "Short bold 5-7 word flyer headline",
-      "subheadline": "1 short sentence showing how ${product.name} fixes it",
-      "bullets": ["Short punchy benefit 1", "Short punchy benefit 2", "Short punchy benefit 3"],
+      "badge": "REAL LIFE PROBLEM #2",
+      "recommendedTheme": "cream",
+      "layoutStyle": "before_after",
+      "beforeText": "Purana headache",
+      "afterText": "Naya sukoon",
+      "headline": "Short relatable 5-7 word human headline",
+      "subheadline": "1 warm everyday sentence showing how ${product.name} makes life easier",
+      "bullets": ["Simple human benefit 1", "Simple human benefit 2", "Simple human benefit 3"],
       "cta": "Download Free on Google Play"
     }
   ],
-  "whatsappMessage": "Ready-to-forward WhatsApp/Telegram message with ${product.url || 'product link'}"
+  "whatsappMessage": "Warm, friendly, non-spammy WhatsApp/Telegram message with ${trackedUrl || product.url || 'product link'}"
 }`;
 
   const result = await callGemini({ systemInstruction, prompt, jsonMode: true });
