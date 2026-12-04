@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS products (
   pricing_model TEXT DEFAULT '',
   competitors JSONB DEFAULT '[]'::jsonb,
   do_not_say JSONB DEFAULT '[]'::jsonb,
+  winning_patterns TEXT DEFAULT '',
   safety_mode TEXT NOT NULL DEFAULT 'APPROVAL_MODE' CHECK (safety_mode IN ('AUTO_MODE', 'APPROVAL_MODE')),
   is_online BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -91,14 +92,17 @@ AFTER INSERT ON agent_logs
 FOR EACH STATEMENT
 EXECUTE FUNCTION cleanup_old_agent_logs();
 
--- 6. product_roadmap (product_id, pain_point, frequency_count, suggested_fix, priority_score, status)
+-- 6. product_roadmap (product_id, pain_point, frequency_count, suggested_fix, impact, effort, priority_score, status)
 CREATE TABLE IF NOT EXISTS product_roadmap (
   id TEXT PRIMARY KEY,
   product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
   pain_point TEXT NOT NULL,
   frequency_count INTEGER NOT NULL DEFAULT 1,
   suggested_fix TEXT DEFAULT '',
+  impact_score INTEGER NOT NULL DEFAULT 75,
+  effort_score INTEGER NOT NULL DEFAULT 40,
   priority_score INTEGER NOT NULL DEFAULT 50,
+  source TEXT DEFAULT 'research',
   status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Planned', 'In_Progress', 'Shipped')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

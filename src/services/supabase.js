@@ -45,6 +45,7 @@ function toProductRow(p) {
     pricing_model: p.pricingModel || '',
     competitors: Array.isArray(p.competitors) ? p.competitors.filter(Boolean) : [],
     do_not_say: Array.isArray(p.doNotSay) ? p.doNotSay.filter(Boolean) : [],
+    winning_patterns: p.winningPatterns || '',
     safety_mode: p.safetyMode === 'AUTO_MODE' ? 'AUTO_MODE' : 'APPROVAL_MODE',
     is_online: p.isOnline !== false,
     updated_at: new Date().toISOString(),
@@ -62,6 +63,7 @@ function fromProductRow(r) {
     pricingModel: r.pricing_model || '',
     competitors: Array.isArray(r.competitors) ? r.competitors : [],
     doNotSay: Array.isArray(r.do_not_say) ? r.do_not_say : [],
+    winningPatterns: r.winning_patterns || '',
     safetyMode: r.safety_mode || 'APPROVAL_MODE',
     isOnline: r.is_online !== false,
   };
@@ -171,11 +173,12 @@ export async function fetchAllFromSupabase() {
   const client = getSupabaseClient();
   if (!client) return null;
 
-  const [prodRes, calRes, leadRes, anaRes] = await Promise.all([
+  const [prodRes, calRes, leadRes, anaRes, rmRes] = await Promise.all([
     client.from('products').select('*').order('created_at', { ascending: true }),
     client.from('content_calendar').select('*').order('created_at', { ascending: false }),
     client.from('leads_crm').select('*').order('created_at', { ascending: false }),
     client.from('analytics_logs').select('*').order('created_at', { ascending: true }),
+    client.from('product_roadmap').select('*').order('priority_score', { ascending: false }),
   ]);
 
   if (prodRes.error) throw new Error(prodRes.error.message);
@@ -199,7 +202,25 @@ export async function fetchAllFromSupabase() {
     });
   });
 
-  return { products, contentCalendar, leads, analytics };
+  const roadmaps = {};
+  (rmRes.data || []).forEach((row) => {
+    if (!roadmaps[row.product_id]) roadmaps[row.product_id] = [];
+    roadmaps[row.product_id].push({
+      id: row.id,
+      productId: row.product_id,
+      painPoint: row.pain_point,
+      frequencyCount: row.frequency_count || 1,
+      suggestedFix: row.suggested_fix || '',
+      impactScore: row.impact_score || 75,
+      effortScore: row.effort_score || 40,
+      priorityScore: row.priority_score || 50,
+      source: row.source || 'research',
+      status: row.status || 'Open',
+      createdAt: row.created_at,
+    });
+  });
+
+  return { products, contentCalendar, leads, analytics, roadmaps };
 }
 
 export async function migrateLocalDataToSupabase(appData) {
@@ -389,6 +410,40 @@ export async function fetchAgentModesFromSupabase() {
     return map;
   } catch {
     return null;
+  }
+}
+
+export async function upsertRoadmapItemToSupabase(item) {
+  if (!canSyncOnline()) return;
+  try {
+    const client = getSupabaseClient();
+    await client.from('product_roadmap').upsert(
+      {
+        id: item.id,
+        product_id: item.productId,
+        pain_point: item.painPoint,
+        frequency_count: Number(item.frequencyCount) || 1,
+        suggested_fix: item.suggestedFix || '',
+        impact_score: Number(item.impactScore) || 75,
+        effort_score: Number(item.effortScore) || 40,
+        priority_score: Number(item.priorityScore) || 50,
+        source: item.source || 'research',
+        status: item.status || 'Open',
+      },
+      { onConflict: 'id' }
+    );
+  } catch (err) {
+    console.warn('Supabase roadmap upsert skipped:', err.message);
+  }
+}
+
+export async function deleteRoadmapItemFromSupabase(id) {
+  if (!canSyncOnline()) return;
+  try {
+    const client = getSupabaseClient();
+    await client.from('product_roadmap').delete().eq('id', id);
+  } catch (err) {
+    console.warn('Supabase roadmap delete skipped:', err.message);
   }
 }
 

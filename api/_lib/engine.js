@@ -39,7 +39,20 @@ ${features.map((f, i) => `${i + 1}. ${f}`).join('\n') || 'None'}
 
 === STRICT GUARDRAILS ("DO NOT SAY" LIST) ===
 NEVER use, imply, or promise any of the following:
-${doNotSay.map((w) => `- "${w}"`).join('\n') || '- Never fabricate claims.'}`;
+${doNotSay.map((w) => `- "${w}"`).join('\n') || '- Never fabricate claims.'}${
+    product.winning_patterns
+      ? `\n\n=== PROVEN WINNING PATTERNS (DOUBLE DOWN ON THESE) ===\n${product.winning_patterns}`
+      : ''
+  }`;
+}
+
+export function appendUtmParams(rawUrl, { source = 'autopilot', campaign = 'daily' } = {}) {
+  const url = (rawUrl || '').trim();
+  if (!url || !/^https?:\/\//i.test(url)) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}utm_source=${encodeURIComponent(source)}&utm_campaign=${encodeURIComponent(
+    campaign
+  )}`;
 }
 
 export function checkForbiddenWords(text, doNotSayList = []) {

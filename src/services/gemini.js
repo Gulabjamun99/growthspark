@@ -27,9 +27,22 @@ ${features || 'No features listed.'}
 
 === STRICT GUARDRAILS ("DO NOT SAY" LIST) ===
 You are STRICTLY FORBIDDEN from using, implying, or promising any of the following words, phrases, or claims:
-${doNotSay.length > 0 ? doNotSay.map((w) => `- "${w}"`).join('\n') : '- No forbidden terms listed, but never fabricate fake stats, guarantees, or unverified claims.'}
+${doNotSay.length > 0 ? doNotSay.map((w) => `- "${w}"`).join('\n') : '- No forbidden terms listed, but never fabricate fake stats, guarantees, or unverified claims.'}${
+    product.winningPatterns
+      ? `\n\n=== PROVEN WINNING PATTERNS (DOUBLE DOWN ON THESE) ===\n${product.winningPatterns}`
+      : ''
+  }
 
 Always stay truthful to the Product Bible above.`;
+}
+
+export function appendUtmParams(rawUrl, { source = 'content_factory', campaign = 'growth' } = {}) {
+  const url = (rawUrl || '').trim();
+  if (!url || !/^https?:\/\//i.test(url)) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}utm_source=${encodeURIComponent(source)}&utm_campaign=${encodeURIComponent(
+    campaign
+  )}`;
 }
 
 export function runDeterministicQaCheck(text, product) {
@@ -187,6 +200,16 @@ export async function generateContentFactoryPost({
   format,
 }) {
   const systemInstruction = buildProductBibleSystemPrompt(product);
+  const utmSource = format.toLowerCase().includes('whatsapp')
+    ? 'whatsapp'
+    : format.toLowerCase().includes('telegram')
+    ? 'telegram'
+    : 'reel_short';
+  const trackedUrl = appendUtmParams(product.url, {
+    source: utmSource,
+    campaign: new Date().toISOString().slice(0, 10),
+  });
+
   const prompt = `Create a high-converting growth asset with these parameters:
 - Feature or Pain Point to highlight: ${featureOrPainPoint}
 - Language: ${language} (if Hinglish, write natural everyday conversational Hindi+English in Latin script used by Indian Gen-Z/millennials; if Hindi, use natural Devanagari Hindi; if English, keep it crisp and punchy).
@@ -194,7 +217,7 @@ export async function generateContentFactoryPost({
 
 Requirements:
 1. If format is a 30-sec Reel/Short Script, clearly label [0-3s HOOK], [3-15s BODY], [15-25s PROOF/DEMO], [25-30s CTA].
-2. MUST include the official product URL (${product.url || 'product link'}) in the CTA.
+2. MUST include this exact tracked product URL (${trackedUrl || 'product link'}) in the CTA.
 3. Keep tone natural, human, and non-cringey.
 4. Respect every rule in the DO NOT SAY list.
 
@@ -313,6 +336,7 @@ ${metricsSummary}
 Return ONLY a valid JSON object with this exact shape:
 {
   "executiveSummary": "2-sentence snapshot of overall trajectory",
+  "winningPatterns": "1-2 concise sentences summarizing which hooks, formats, or channels are driving the strongest growth so AI agents can double down on them",
   "whatsWorking": ["specific insight 1 backed by the numbers", "specific insight 2 backed by the numbers"],
   "whereUsersDropOff": ["specific drop-off or churn observation backed by numbers", "secondary bottleneck"],
   "topPriorityToday": {
@@ -327,6 +351,10 @@ Return ONLY a valid JSON object with this exact shape:
 
 export async function generateDailyAutopilotPack({ product, language = 'Hinglish', dateStr }) {
   const systemInstruction = buildProductBibleSystemPrompt(product);
+  const trackedUrl = appendUtmParams(product.url, {
+    source: 'daily_autopilot',
+    campaign: dateStr,
+  });
   const prompt = `Act as a Full-Stack Growth Team running the daily growth engine for "${product.name}" on ${dateStr}.
 Your job is to research 2 distinct daily user/competitor pain points and produce:
 - 2 complete 30-second vertical video packs (Instagram Reel / YouTube Short) with scene-by-scene storyboards AND a ready-to-paste Google Veo / Flow cinematic video prompt for each.
@@ -338,7 +366,7 @@ Language for scripts, captions & pamphlet copy: ${language}
 
 Requirements:
 1. Pick 2 DIFFERENT pain points or competitor weaknesses relevant to ${(product.competitors || []).filter(Boolean).join(', ') || 'competitors'} and ${product.targetAudience || 'target users'}.
-2. Include the official product link (${product.url || ''}) in the YouTube pinned comments and WhatsApp/Telegram post.
+2. Include this exact UTM-tracked product link (${trackedUrl || product.url || ''}) in the YouTube pinned comments and WhatsApp/Telegram post.
 3. Strictly obey the DO NOT SAY list and never invent unverified features.
 
 Return ONLY a valid JSON object with this exact shape:
@@ -449,4 +477,72 @@ Return ONLY valid JSON:
     ...result,
     forbiddenFound: det.forbiddenFound,
   };
+}
+
+export async function runMarketAndRoadmapResearch({
+  product,
+  subreddit = '',
+  reviewsText = '',
+  metrics = [],
+}) {
+  const systemInstruction = buildProductBibleSystemPrompt(product);
+  let redditSnippets = [];
+  if (subreddit.trim()) {
+    try {
+      const clean = subreddit.replace(/^r\//i, '').trim();
+      const res = await fetch(`https://www.reddit.com/r/${encodeURIComponent(clean)}/hot.json?limit=6`);
+      if (res.ok) {
+        const json = await res.json();
+        redditSnippets = (json?.data?.children || []).map(
+          (c) => `${c.data?.title || ''} — ${(c.data?.selftext || '').slice(0, 140)}`
+        );
+      }
+    } catch {
+      // ignore CORS/network issues on Reddit in browser
+    }
+  }
+
+  const metricsSummary = (metrics || [])
+    .slice(-4)
+    .map((m) => `${m.week}: Installs=${m.installs}, Uninstalls=${m.uninstalls}, Active=${m.activeUsers}, Rev=$${m.revenue}`)
+    .join('\n');
+
+  const prompt = `Act as a Market & Taste Research Analyst + Senior Product Manager for "${product.name}".
+Analyze the market signals, user feedback/complaints, and competitor landscape (${(product.competitors || []).join(', ')}).
+
+${redditSnippets.length ? `Reddit Trends (r/${subreddit}):\n${redditSnippets.join('\n')}` : ''}
+${reviewsText ? `User Feedback / Competitor Complaints:\n${reviewsText}` : ''}
+${metricsSummary ? `Recent Analytics:\n${metricsSummary}` : ''}
+
+Return ONLY valid JSON:
+{
+  "marketTrends": ["trend 1", "trend 2"],
+  "topNewPainPoints": ["new pain point 1", "new pain point 2", "new pain point 3"],
+  "winningPatterns": "1-2 sentence rule summarizing what content/product patterns win right now",
+  "roadmapItems": [
+    {
+      "painPoint": "Specific complaint or competitor gap",
+      "suggestedFix": "Concrete feature or UX improvement to build",
+      "impactScore": 90,
+      "effortScore": 35,
+      "priorityScore": 92
+    },
+    {
+      "painPoint": "Second complaint or competitor gap",
+      "suggestedFix": "Concrete feature or UX improvement",
+      "impactScore": 78,
+      "effortScore": 50,
+      "priorityScore": 74
+    },
+    {
+      "painPoint": "Third complaint or competitor gap",
+      "suggestedFix": "Concrete feature or UX improvement",
+      "impactScore": 65,
+      "effortScore": 25,
+      "priorityScore": 70
+    }
+  ]
+}`;
+
+  return callGemini({ systemInstruction, prompt, jsonMode: true });
 }

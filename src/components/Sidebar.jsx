@@ -1,6 +1,7 @@
 import {
   BookOpen,
   BarChart3,
+  Compass,
   Flame,
   Megaphone,
   SearchCheck,
@@ -45,6 +46,12 @@ const NAV_ITEMS = [
     label: 'Analytics & CEO Brief',
     subtitle: 'KPIs & Daily Priority',
     icon: BarChart3,
+  },
+  {
+    id: 'roadmap',
+    label: 'AI Product Roadmap',
+    subtitle: 'Research & Closed-Loop Brain',
+    icon: Compass,
   },
 ];
 

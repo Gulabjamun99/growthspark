@@ -1,4 +1,5 @@
 import {
+  appendUtmParams,
   buildBiblePromptFromRow,
   callGeminiServer,
   checkForbiddenWords,
@@ -47,10 +48,14 @@ export default async function handler(req, res) {
       const systemInstruction = buildBiblePromptFromRow(product);
       const features = Array.isArray(product.core_features) ? product.core_features : [];
       const pickedFeature = features[0] || product.name;
+      const utmUrl = appendUtmParams(product.url, {
+        source: 'daily_autopilot',
+        campaign: todayStr,
+      });
 
       const prompt = `Generate 1 high-converting daily growth post (Hinglish 30-sec Reel/Short script + CTA) for "${product.name}" on ${todayStr}.
 Highlight: ${pickedFeature}
-MUST include official link: ${product.url || ''}
+MUST include this exact tracked link: ${utmUrl || product.url || ''}
 Strictly obey DO NOT SAY guardrails.
 Return ONLY valid JSON: { "content": "...", "platform": "Instagram/YouTube" }`;
 

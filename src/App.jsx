@@ -8,12 +8,14 @@ import DailyAutopilotModule from './components/DailyAutopilotModule';
 import GlobalAutopilotModal from './components/GlobalAutopilotModal';
 import OutreachCrmModule from './components/OutreachCrmModule';
 import ProductBibleModule from './components/ProductBibleModule';
+import RoadmapModule from './components/RoadmapModule';
 import Sidebar from './components/Sidebar';
 import TopBar from './components/TopBar';
 import {
   deleteContentItemFromSupabase,
   deleteLeadFromSupabase,
   deleteProductFromSupabase,
+  deleteRoadmapItemFromSupabase,
   fetchAgentModesFromSupabase,
   fetchAllFromSupabase,
   logAgentAction,
@@ -24,6 +26,7 @@ import {
   syncLeadToSupabase,
   syncProductToSupabase,
   syncRoadmapIdeasToSupabase,
+  upsertRoadmapItemToSupabase,
 } from './services/supabase';
 import {
   exportBackupJson,
@@ -78,6 +81,7 @@ export default function App() {
           contentCalendar: remote.contentCalendar,
           leads: remote.leads,
           analytics: remote.analytics,
+          roadmaps: remote.roadmaps || prev.roadmaps || {},
         }));
       })
       .catch(() => {
@@ -133,6 +137,7 @@ export default function App() {
       contentCalendar: remote.contentCalendar,
       leads: remote.leads,
       analytics: remote.analytics,
+      roadmaps: remote.roadmaps || prev.roadmaps || {},
     }));
     showToast('Synced latest data from Supabase.');
   };
@@ -204,6 +209,7 @@ export default function App() {
   const productAso = appData.asoResults[activeProduct.id] || null;
   const productBrief = appData.ceoBriefs[activeProduct.id] || null;
   const productDaily = appData.dailyPacks?.[activeProduct.id] || null;
+  const productRoadmap = appData.roadmaps?.[activeProduct.id] || [];
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -385,15 +391,79 @@ export default function App() {
                 syncAnalyticsToSupabase(activeProduct.id, nextMetrics);
               }}
               onSaveBrief={(brief) => {
-                setAppData((prev) => ({
-                  ...prev,
-                  ceoBriefs: { ...prev.ceoBriefs, [activeProduct.id]: brief },
-                }));
+                setAppData((prev) => {
+                  const nextProducts = brief?.winningPatterns
+                    ? prev.products.map((p) =>
+                        p.id === activeProduct.id
+                          ? { ...p, winningPatterns: brief.winningPatterns }
+                          : p
+                      )
+                    : prev.products;
+                  if (brief?.winningPatterns) {
+                    const updated = nextProducts.find((p) => p.id === activeProduct.id);
+                    if (updated) syncProductToSupabase(updated);
+                  }
+                  return {
+                    ...prev,
+                    products: nextProducts,
+                    ceoBriefs: { ...prev.ceoBriefs, [activeProduct.id]: brief },
+                  };
+                });
                 logAgentAction({
                   productId: activeProduct.id,
                   agentName: 'CeoBrief',
                   action: 'generate_ceo_brief',
+                  details: { winningPatterns: brief?.winningPatterns || '' },
                 });
+              }}
+              onOpenApiSettings={() => setApiModalOpen(true)}
+            />
+          )}
+
+          {activeTab === 'roadmap' && (
+            <RoadmapModule
+              key={activeProduct.id}
+              product={activeProduct}
+              roadmapItems={productRoadmap}
+              metrics={productMetrics}
+              onAddRoadmapItems={(newItems) => {
+                setAppData((prev) => ({
+                  ...prev,
+                  roadmaps: {
+                    ...(prev.roadmaps || {}),
+                    [activeProduct.id]: [...newItems, ...(prev.roadmaps?.[activeProduct.id] || [])],
+                  },
+                }));
+                newItems.forEach((it) => upsertRoadmapItemToSupabase(it));
+              }}
+              onUpdateRoadmapItem={(id, patch) => {
+                setAppData((prev) => {
+                  const list = (prev.roadmaps?.[activeProduct.id] || []).map((it) =>
+                    it.id === id ? { ...it, ...patch } : it
+                  );
+                  const updated = list.find((it) => it.id === id);
+                  if (updated) upsertRoadmapItemToSupabase(updated);
+                  return {
+                    ...prev,
+                    roadmaps: { ...(prev.roadmaps || {}), [activeProduct.id]: list },
+                  };
+                });
+              }}
+              onDeleteRoadmapItem={(id) => {
+                setAppData((prev) => ({
+                  ...prev,
+                  roadmaps: {
+                    ...(prev.roadmaps || {}),
+                    [activeProduct.id]: (prev.roadmaps?.[activeProduct.id] || []).filter(
+                      (it) => it.id !== id
+                    ),
+                  },
+                }));
+                deleteRoadmapItemFromSupabase(id);
+              }}
+              onUpdateWinningPatterns={(patterns) => {
+                const updated = { ...activeProduct, winningPatterns: patterns };
+                handleSaveProduct(updated);
               }}
               onOpenApiSettings={() => setApiModalOpen(true)}
             />
