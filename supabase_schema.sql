@@ -162,3 +162,25 @@ CREATE POLICY "Allow all on analytics_logs" ON analytics_logs FOR ALL USING (tru
 CREATE POLICY "Allow all on agent_logs" ON agent_logs FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow all on product_roadmap" ON product_roadmap FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow all on agent_settings" ON agent_settings FOR ALL USING (true) WITH CHECK (true);
+
+-- 8. tracked_links (Free Built-in Click Tracker)
+CREATE TABLE IF NOT EXISTS tracked_links (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  slug TEXT UNIQUE NOT NULL,
+  destination_url TEXT NOT NULL,
+  source_platform TEXT DEFAULT 'instagram',
+  campaign_hook TEXT DEFAULT '',
+  clicks INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_tracked_links_product ON tracked_links(product_id);
+CREATE INDEX IF NOT EXISTS idx_tracked_links_slug ON tracked_links(slug);
+
+ALTER TABLE analytics_logs ADD COLUMN IF NOT EXISTS total_views INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE analytics_logs ADD COLUMN IF NOT EXISTS total_clicks INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE tracked_links ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow all on tracked_links" ON tracked_links;
+CREATE POLICY "Allow all on tracked_links" ON tracked_links FOR ALL USING (true) WITH CHECK (true);

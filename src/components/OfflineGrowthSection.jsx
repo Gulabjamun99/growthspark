@@ -12,12 +12,18 @@ import {
 } from 'lucide-react';
 import { generateGmbOfferPack } from '../services/gemini';
 
-export default function OfflineGrowthSection({ product, language, onError }) {
+export default function OfflineGrowthSection({
+  product,
+  language,
+  onCreateTrackedLink,
+  onError,
+}) {
   const [waNumber, setWaNumber] = useState('91');
   const [qrMessage, setQrMessage] = useState(
     `Hi! I saw your offer for ${product.name} and want to know more.`
   );
   const [utmSource, setUtmSource] = useState('offline_pamphlet');
+  const [trackedShortUrl, setTrackedShortUrl] = useState('');
   const qrCanvasRef = useRef(null);
 
   const [offerTopic, setOfferTopic] = useState('Weekend / Festival Special');
@@ -27,11 +33,24 @@ export default function OfflineGrowthSection({ product, language, onError }) {
 
   const cleanPhone = waNumber.replace(/[^\d]/g, '');
   const fullWaText = `${qrMessage.trim()} [src:${utmSource.trim() || 'qr'}]`;
-  const trackableUrl = cleanPhone
+  const rawDestinationUrl = cleanPhone
     ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(fullWaText)}`
     : `${product.url || 'https://play.google.com'}?utm_source=${encodeURIComponent(
         utmSource.trim() || 'offline_qr'
       )}`;
+  const trackableUrl = trackedShortUrl || rawDestinationUrl;
+
+  const handleCreateQrTrackedLink = () => {
+    if (!onCreateTrackedLink) return;
+    const link = onCreateTrackedLink({
+      destinationUrl: rawDestinationUrl,
+      sourcePlatform: 'offline_qr',
+      campaignHook: `QR: ${utmSource.trim() || 'offline_pamphlet'}`,
+    });
+    if (link?.shortUrl) {
+      setTrackedShortUrl(link.shortUrl);
+    }
+  };
 
   useEffect(() => {
     if (!qrCanvasRef.current) return;
@@ -159,13 +178,24 @@ export default function OfflineGrowthSection({ product, language, onError }) {
             <span className="truncate font-mono text-slate-500 dark:text-slate-400">
               {trackableUrl}
             </span>
-            <button
-              type="button"
-              onClick={() => handleCopy('qrurl', trackableUrl)}
-              className="shrink-0 font-semibold text-indigo-600 dark:text-indigo-400"
-            >
-              {copiedKey === 'qrurl' ? 'Copied' : 'Copy Link'}
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              {onCreateTrackedLink && (
+                <button
+                  type="button"
+                  onClick={handleCreateQrTrackedLink}
+                  className="font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+                >
+                  {trackedShortUrl ? 'Tracked ✓' : 'Track Clicks'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleCopy('qrurl', trackableUrl)}
+                className="font-semibold text-indigo-600 dark:text-indigo-400"
+              >
+                {copiedKey === 'qrurl' ? 'Copied' : 'Copy Link'}
+              </button>
+            </div>
           </div>
         </div>
 

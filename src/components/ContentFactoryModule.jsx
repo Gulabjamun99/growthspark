@@ -27,6 +27,7 @@ export default function ContentFactoryModule({
   onSaveToCalendar,
   onUpdateStatus,
   onDeleteItem,
+  onCreateTrackedLink,
   onOpenApiSettings,
 }) {
   const features = product.coreFeatures || [];
@@ -35,6 +36,7 @@ export default function ContentFactoryModule({
   const [useCustom, setUseCustom] = useState(features.length === 0);
   const [language, setLanguage] = useState('Hinglish');
   const [format, setFormat] = useState(FORMATS[0]);
+  const [useClickTracker, setUseClickTracker] = useState(true);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -54,11 +56,26 @@ export default function ContentFactoryModule({
     setError(null);
     setSavedNotice(false);
     try {
+      let trackedUrlOverride = '';
+      if (useClickTracker && product.url && onCreateTrackedLink) {
+        const sourcePlatform = format.toLowerCase().includes('whatsapp')
+          ? 'whatsapp'
+          : format.toLowerCase().includes('telegram')
+          ? 'telegram'
+          : 'instagram';
+        const link = onCreateTrackedLink({
+          destinationUrl: product.url,
+          sourcePlatform,
+          campaignHook: activeTopic,
+        });
+        trackedUrlOverride = link?.shortUrl || '';
+      }
       const res = await generateContentFactoryPost({
         product,
         featureOrPainPoint: activeTopic,
         language,
         format,
+        trackedUrlOverride,
       });
       setGenerated({
         ...res,
@@ -219,6 +236,16 @@ export default function ContentFactoryModule({
               ))}
             </div>
           </div>
+
+          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+            <input
+              type="checkbox"
+              checked={useClickTracker}
+              onChange={(e) => setUseClickTracker(e.target.checked)}
+              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span>Use Built-in Click Tracker (<code className="font-mono">/api/go/slug</code>)</span>
+          </label>
 
           <button
             type="button"

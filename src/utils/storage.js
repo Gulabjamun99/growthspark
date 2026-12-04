@@ -157,6 +157,8 @@ export function getSeedData() {
     ceoBriefs: {},
     dailyPacks: {},
     roadmaps: {},
+    trackedLinks: [],
+    reachViews: {},
   };
 }
 
@@ -185,6 +187,8 @@ export function loadAppData() {
       ceoBriefs: parsed.ceoBriefs && typeof parsed.ceoBriefs === 'object' ? parsed.ceoBriefs : {},
       dailyPacks: parsed.dailyPacks && typeof parsed.dailyPacks === 'object' ? parsed.dailyPacks : {},
       roadmaps: parsed.roadmaps && typeof parsed.roadmaps === 'object' ? parsed.roadmaps : {},
+      trackedLinks: Array.isArray(parsed.trackedLinks) ? parsed.trackedLinks : [],
+      reachViews: parsed.reachViews && typeof parsed.reachViews === 'object' ? parsed.reachViews : {},
     };
   } catch {
     const seed = getSeedData();
@@ -300,5 +304,7 @@ export function parseBackupJson(jsonText) {
     ceoBriefs: data.ceoBriefs && typeof data.ceoBriefs === 'object' ? data.ceoBriefs : {},
     dailyPacks: data.dailyPacks && typeof data.dailyPacks === 'object' ? data.dailyPacks : {},
     roadmaps: data.roadmaps && typeof data.roadmaps === 'object' ? data.roadmaps : {},
+    trackedLinks: Array.isArray(data.trackedLinks) ? data.trackedLinks : [],
+    reachViews: data.reachViews && typeof data.reachViews === 'object' ? data.reachViews : {},
   };
 }

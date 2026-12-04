@@ -173,12 +173,13 @@ export async function fetchAllFromSupabase() {
   const client = getSupabaseClient();
   if (!client) return null;
 
-  const [prodRes, calRes, leadRes, anaRes, rmRes] = await Promise.all([
+  const [prodRes, calRes, leadRes, anaRes, rmRes, linkRes] = await Promise.all([
     client.from('products').select('*').order('created_at', { ascending: true }),
     client.from('content_calendar').select('*').order('created_at', { ascending: false }),
     client.from('leads_crm').select('*').order('created_at', { ascending: false }),
     client.from('analytics_logs').select('*').order('created_at', { ascending: true }),
     client.from('product_roadmap').select('*').order('priority_score', { ascending: false }),
+    client.from('tracked_links').select('*').order('clicks', { ascending: false }),
   ]);
 
   if (prodRes.error) throw new Error(prodRes.error.message);
@@ -220,7 +221,18 @@ export async function fetchAllFromSupabase() {
     });
   });
 
-  return { products, contentCalendar, leads, analytics, roadmaps };
+  const trackedLinks = (linkRes?.data || []).map((row) => ({
+    id: row.id,
+    productId: row.product_id,
+    slug: row.slug,
+    destinationUrl: row.destination_url,
+    sourcePlatform: row.source_platform || 'instagram',
+    campaignHook: row.campaign_hook || '',
+    clicks: Number(row.clicks) || 0,
+    createdAt: row.created_at,
+  }));
+
+  return { products, contentCalendar, leads, analytics, roadmaps, trackedLinks };
 }
 
 export async function migrateLocalDataToSupabase(appData) {
@@ -459,5 +471,61 @@ export async function saveAgentModesToSupabase(modes) {
     await client.from('agent_settings').upsert(rows, { onConflict: 'agent_key' });
   } catch (err) {
     console.warn('Supabase agent_settings sync skipped:', err.message);
+  }
+}
+
+export function buildTrackedLinkObject({
+  product,
+  destinationUrl,
+  sourcePlatform = 'instagram',
+  campaignHook = '',
+}) {
+  const prefix = (product?.name || 'app')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '')
+    .slice(0, 4) || 'app';
+  const plat = (sourcePlatform || 'web')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '')
+    .slice(0, 4);
+  const rand = Math.random().toString(36).slice(2, 6);
+  const slug = `${prefix}-${plat}-${rand}`;
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://growthspark-five.vercel.app';
+  const shortUrl = `${origin}/api/go/${slug}`;
+
+  return {
+    id: `lnk-${Date.now()}-${rand}`,
+    productId: product.id,
+    slug,
+    shortUrl,
+    destinationUrl: (destinationUrl || product.url || '').trim(),
+    sourcePlatform,
+    campaignHook: (campaignHook || '').slice(0, 140),
+    clicks: 0,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export async function syncTrackedLinkToSupabase(link) {
+  if (!canSyncOnline() || !link?.slug || !link?.destinationUrl) return;
+  try {
+    const client = getSupabaseClient();
+    await client.from('tracked_links').upsert(
+      {
+        id: link.id,
+        product_id: link.productId,
+        slug: link.slug,
+        destination_url: link.destinationUrl,
+        source_platform: link.sourcePlatform || 'instagram',
+        campaign_hook: link.campaignHook || '',
+        clicks: Number(link.clicks) || 0,
+      },
+      { onConflict: 'id' }
+    );
+  } catch (err) {
+    console.warn('Supabase tracked_links sync skipped:', err.message);
   }
 }

@@ -62,18 +62,52 @@ export default async function handler(req, res) {
     for (const product of products || []) {
       const systemInstruction = buildBiblePromptFromRow(product);
 
-      // Fetch recent analytics for closed-loop winning_patterns analysis
-      const { data: analyticsRows } = await supabase
-        .from('analytics_logs')
-        .select('*')
-        .eq('product_id', product.id)
-        .order('created_at', { ascending: false })
-        .limit(6);
+      // Fetch recent analytics + tracked_links for closed-loop diagnostic & winning_patterns
+      const [{ data: analyticsRows }, { data: linkRows }] = await Promise.all([
+        supabase
+          .from('analytics_logs')
+          .select('*')
+          .eq('product_id', product.id)
+          .order('created_at', { ascending: false })
+          .limit(6),
+        supabase
+          .from('tracked_links')
+          .select('*')
+          .eq('product_id', product.id)
+          .order('clicks', { ascending: false })
+          .limit(10),
+      ]);
+
+      const totalViews = (analyticsRows || []).reduce((s, a) => s + (Number(a.total_views) || 0), 0);
+      const totalClicksFromLinks = (linkRows || []).reduce((s, l) => s + (Number(l.clicks) || 0), 0);
+      const totalClicks =
+        totalClicksFromLinks ||
+        (analyticsRows || []).reduce((s, a) => s + (Number(a.total_clicks) || 0), 0);
+      const totalInstalls = (analyticsRows || []).reduce((s, a) => s + (Number(a.installs) || 0), 0);
+      const totalUninstalls = (analyticsRows || []).reduce((s, a) => s + (Number(a.uninstalls) || 0), 0);
+
+      const ctr = totalViews > 0 ? (totalClicks / totalViews) * 100 : 0;
+      const installRate = totalClicks > 0 ? (totalInstalls / totalClicks) * 100 : 0;
+      const uninstallRate = totalInstalls > 0 ? (totalUninstalls / totalInstalls) * 100 : 0;
+      const topHook = linkRows?.[0]?.campaign_hook || '';
+
+      const diagnosticHints = [];
+      if (totalViews > 0 && totalViews < 500) {
+        diagnosticHints.push('Weak 3-Second Hook / Topic / Timing (Views < 500)');
+      } else if (totalViews >= 500 && ctr < 2) {
+        diagnosticHints.push('Weak CTA or Unclear Offer (CTR < 2%)');
+      }
+      if (totalClicks > 0 && installRate < 20) {
+        diagnosticHints.push('Store Listing / Landing Page Trust Issue (Install Rate < 20%)');
+      }
+      if (totalInstalls > 0 && uninstallRate > 35) {
+        diagnosticHints.push('In-App / Product Experience Issue (Uninstall Rate > 35% -> needs #1 Roadmap fix)');
+      }
 
       const analyticsText = (analyticsRows || [])
         .map(
           (a) =>
-            `${a.date}: Installs=${a.installs}, Uninstalls=${a.uninstalls}, Active=${a.active_users}, Rev=${a.revenue}, Hook=${a.top_performing_hook || 'N/A'}`
+            `${a.date}: Views=${a.total_views || 0}, Clicks=${a.total_clicks || 0}, Installs=${a.installs}, Uninstalls=${a.uninstalls}, Active=${a.active_users}, Rev=${a.revenue}`
         )
         .join('\n');
 
@@ -92,6 +126,8 @@ ${externalSignals || 'No external feed provided — infer from target audience &
 
 Recent Analytics:
 ${analyticsText || 'Early launch stage — no analytics logged yet.'}
+4-Stage Reach Diagnostics: ${diagnosticHints.join('; ') || 'Healthy or awaiting more data.'}
+Top-Clicked Campaign Hook: ${topHook || 'None yet'}
 
 Return ONLY valid JSON:
 {
@@ -118,10 +154,14 @@ Return ONLY valid JSON:
 
       const ai = await callGeminiServer({ systemInstruction, prompt, jsonMode: true });
 
-      if (ai?.winningPatterns) {
+      const mergedWinningPatterns = topHook
+        ? `${ai?.winningPatterns || ''} Top-clicked hook: "${topHook}" (${linkRows[0].clicks} clicks).`.trim()
+        : ai?.winningPatterns || '';
+
+      if (mergedWinningPatterns) {
         await supabase
           .from('products')
-          .update({ winning_patterns: ai.winningPatterns, updated_at: new Date().toISOString() })
+          .update({ winning_patterns: mergedWinningPatterns, updated_at: new Date().toISOString() })
           .eq('id', product.id);
       }
 

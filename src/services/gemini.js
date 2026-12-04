@@ -222,6 +222,7 @@ export async function generateContentFactoryPost({
   featureOrPainPoint,
   language,
   format,
+  trackedUrlOverride = '',
 }) {
   const systemInstruction = buildProductBibleSystemPrompt(product);
   const utmSource = format.toLowerCase().includes('whatsapp')
@@ -229,10 +230,12 @@ export async function generateContentFactoryPost({
     : format.toLowerCase().includes('telegram')
     ? 'telegram'
     : 'reel_short';
-  const trackedUrl = appendUtmParams(product.url, {
-    source: utmSource,
-    campaign: new Date().toISOString().slice(0, 10),
-  });
+  const trackedUrl =
+    trackedUrlOverride ||
+    appendUtmParams(product.url, {
+      source: utmSource,
+      campaign: new Date().toISOString().slice(0, 10),
+    });
 
   const prompt = `Create a high-converting growth asset with these parameters:
 - Feature or Pain Point to highlight: ${featureOrPainPoint}
@@ -340,7 +343,7 @@ Return plain text only (no markdown code fences).`;
   };
 }
 
-export async function generateCeoBrief({ product, weeklyMetrics }) {
+export async function generateCeoBrief({ product, weeklyMetrics, reachFunnel = null }) {
   const systemInstruction = buildProductBibleSystemPrompt(product);
   const metricsSummary = weeklyMetrics
     .map(
@@ -351,11 +354,21 @@ export async function generateCeoBrief({ product, weeklyMetrics }) {
     )
     .join('\n');
 
+  const funnelBlock = reachFunnel
+    ? `\n4-Stage Reach Funnel:
+- Views: ${reachFunnel.views}
+- Link Clicks: ${reachFunnel.clicks} (CTR: ${reachFunnel.ctr}%)
+- Installs: ${reachFunnel.installs} (Install Rate: ${reachFunnel.installRate}%)
+- Retained Users: ${reachFunnel.retained} (Uninstall Rate: ${reachFunnel.uninstallRate}%)
+- Top-Clicked Hook: ${reachFunnel.topHook || 'None yet'}
+- Automated Funnel Bottlenecks Detected: ${reachFunnel.diagnoses.join(' | ') || 'Healthy'}`
+    : '';
+
   const prompt = `Act as a Chief Growth Officer delivering a concise CEO Daily Brief for "${product.name}".
-Analyze the weekly metrics below and identify trends, churn/drop-offs, and the #1 highest-leverage action for today.
+Analyze the weekly metrics and 4-Stage Reach Funnel below. Identify trends, churn/drop-offs, and the #1 highest-leverage action for today.
 
 Weekly Metrics:
-${metricsSummary}
+${metricsSummary}${funnelBlock}
 
 Return ONLY a valid JSON object with this exact shape:
 {
@@ -373,12 +386,19 @@ Return ONLY a valid JSON object with this exact shape:
   return callGemini({ systemInstruction, prompt, jsonMode: true });
 }
 
-export async function generateDailyAutopilotPack({ product, language = 'Hinglish', dateStr }) {
+export async function generateDailyAutopilotPack({
+  product,
+  language = 'Hinglish',
+  dateStr,
+  trackedUrlOverride = '',
+}) {
   const systemInstruction = buildProductBibleSystemPrompt(product);
-  const trackedUrl = appendUtmParams(product.url, {
-    source: 'daily_autopilot',
-    campaign: dateStr,
-  });
+  const trackedUrl =
+    trackedUrlOverride ||
+    appendUtmParams(product.url, {
+      source: 'daily_autopilot',
+      campaign: dateStr,
+    });
   const prompt = `Act as a Full-Stack Growth Team running the daily growth engine for "${product.name}" on ${dateStr}.
 Your job is to research 2 distinct daily user/competitor pain points and produce:
 - 2 complete 30-second vertical video packs (Instagram Reel / YouTube Short) with scene-by-scene storyboards AND a ready-to-paste Google Veo / Flow cinematic video prompt for each.

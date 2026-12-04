@@ -9,7 +9,10 @@ import {
   CheckCircle2,
   DollarSign,
   DownloadCloud,
+  Eye,
+  Link2,
   Loader2,
+  MousePointerClick,
   Plus,
   Sparkles,
   Trash2,
@@ -65,6 +68,10 @@ function parseCsvMetrics(csvText) {
 export default function AnalyticsBriefModule({
   product,
   metrics,
+  trackedLinks = [],
+  totalViews = 0,
+  onSaveTotalViews,
+  onFlagRoadmapFix,
   savedBrief,
   onSaveMetrics,
   onSaveBrief,
@@ -116,6 +123,53 @@ export default function AnalyticsBriefModule({
     e.target.value = '';
   };
 
+  // KPI & 4-Stage Reach Funnel calculations
+  const totalInstalls = metrics.reduce((acc, m) => acc + (m.installs || 0), 0);
+  const totalUninstalls = metrics.reduce((acc, m) => acc + (m.uninstalls || 0), 0);
+  const totalRevenue = metrics.reduce((acc, m) => acc + (m.revenue || 0), 0);
+  const retainedUsers = Math.max(0, totalInstalls - totalUninstalls);
+  const totalClicks = trackedLinks.reduce((acc, l) => acc + (Number(l.clicks) || 0), 0);
+  const sortedLinks = [...trackedLinks].sort((a, b) => (b.clicks || 0) - (a.clicks || 0));
+  const topLink = sortedLinks[0] || null;
+
+  const viewsNum = Number(totalViews) || 0;
+  const ctrPct = viewsNum > 0 ? Number(((totalClicks / viewsNum) * 100).toFixed(1)) : 0;
+  const installRatePct = totalClicks > 0 ? Number(((totalInstalls / totalClicks) * 100).toFixed(1)) : 0;
+  const uninstallRatePct = totalInstalls > 0 ? Math.round((totalUninstalls / totalInstalls) * 100) : 0;
+
+  const diagnoses = [];
+  if (viewsNum > 0 && viewsNum < 500) {
+    diagnoses.push({
+      stage: 'Stage 1: Views (< 500)',
+      issue: 'Weak 3-Second Hook / Topic / Timing',
+      action: 'Test new 3-second hook styles & trending topics in Content Factory.',
+      tone: 'amber',
+    });
+  } else if (viewsNum >= 500 && ctrPct < 2) {
+    diagnoses.push({
+      stage: 'Stage 2: CTR (< 2%)',
+      issue: 'Weak CTA ya Unclear Offer',
+      action: 'Use stronger CTA in video end-card & update YouTube/IG pinned comment.',
+      tone: 'amber',
+    });
+  }
+  if (totalClicks > 0 && installRatePct < 20) {
+    diagnoses.push({
+      stage: 'Stage 3: Install Rate (< 20%)',
+      issue: 'Store Listing / Landing Page Trust Issue',
+      action: 'Run ASO Spy Agent to upgrade Play Store title, screenshots, or description.',
+      tone: 'rose',
+    });
+  }
+  if (totalInstalls > 0 && uninstallRatePct > 35) {
+    diagnoses.push({
+      stage: 'Stage 4: Uninstall Rate (> 35%)',
+      issue: 'In-App / Product Experience Issue',
+      action: 'Add #1 Priority Fix to AI Product Roadmap immediately.',
+      tone: 'rose',
+    });
+  }
+
   const handleGenerateBrief = async () => {
     if (metrics.length === 0) {
       setError({ message: 'Add at least 1 week of metrics or upload a CSV first.' });
@@ -124,8 +178,25 @@ export default function AnalyticsBriefModule({
     setLoading(true);
     setError(null);
     try {
-      const res = await generateCeoBrief({ product, weeklyMetrics: metrics });
-      onSaveBrief(res);
+      const reachFunnel = {
+        views: viewsNum,
+        clicks: totalClicks,
+        installs: totalInstalls,
+        retained: retainedUsers,
+        ctr: ctrPct,
+        installRate: installRatePct,
+        uninstallRate: uninstallRatePct,
+        topHook: topLink?.campaignHook || '',
+        diagnoses: diagnoses.map((d) => `${d.issue} -> ${d.action}`),
+      };
+      const res = await generateCeoBrief({ product, weeklyMetrics: metrics, reachFunnel });
+      onSaveBrief(res, topLink);
+      if (totalInstalls > 0 && uninstallRatePct > 35 && onFlagRoadmapFix) {
+        onFlagRoadmapFix(
+          res?.topPriorityToday?.title || 'Fix high Day-1/Week-1 uninstall drop-off',
+          res?.topPriorityToday?.rationale || 'Uninstall rate exceeded 35% threshold.'
+        );
+      }
     } catch (err) {
       setError(err);
     } finally {
@@ -133,10 +204,6 @@ export default function AnalyticsBriefModule({
     }
   };
 
-  // KPI calculations
-  const totalInstalls = metrics.reduce((acc, m) => acc + (m.installs || 0), 0);
-  const totalUninstalls = metrics.reduce((acc, m) => acc + (m.uninstalls || 0), 0);
-  const totalRevenue = metrics.reduce((acc, m) => acc + (m.revenue || 0), 0);
   const latest = metrics[metrics.length - 1];
   const prev = metrics[metrics.length - 2];
 
@@ -149,8 +216,7 @@ export default function AnalyticsBriefModule({
   const installDelta = latest && prev ? calcDelta(latest.installs, prev.installs) : null;
   const activeDelta = latest && prev ? calcDelta(latest.activeUsers, prev.activeUsers) : null;
   const revDelta = latest && prev ? calcDelta(latest.revenue, prev.revenue) : null;
-  const churnRate =
-    totalInstalls > 0 ? Math.round((totalUninstalls / totalInstalls) * 100) : 0;
+  const churnRate = uninstallRatePct;
 
   // SVG Chart dimensions
   const maxVal = Math.max(
@@ -251,6 +317,117 @@ export default function AnalyticsBriefModule({
           icon={DollarSign}
           color="amber"
         />
+      </div>
+
+      {/* 4-Stage Reach Funnel & Bottleneck Analyzer */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              4-Stage Reach Funnel &amp; Bottleneck Analyzer
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Views → Link Clicks (from /api/go/slug) → Installs → Retained Users
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              Total Reel/Short Views:
+            </label>
+            <input
+              type="number"
+              min="0"
+              value={totalViews}
+              onChange={(e) => onSaveTotalViews && onSaveTotalViews(Number(e.target.value) || 0)}
+              placeholder="e.g. 1200"
+              className="w-28 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>1. Views</span>
+              <Eye className="h-3.5 w-3.5 text-indigo-500" />
+            </div>
+            <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+              {viewsNum.toLocaleString()}
+            </p>
+            <p className="text-[11px] text-slate-400">Target: ≥ 500</p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>2. Link Clicks</span>
+              <MousePointerClick className="h-3.5 w-3.5 text-sky-500" />
+            </div>
+            <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+              {totalClicks.toLocaleString()}
+            </p>
+            <p className="text-[11px] text-slate-400">CTR: {ctrPct}% (Target ≥ 2%)</p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>3. Installs</span>
+              <DownloadCloud className="h-3.5 w-3.5 text-emerald-500" />
+            </div>
+            <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+              {totalInstalls.toLocaleString()}
+            </p>
+            <p className="text-[11px] text-slate-400">Install Rate: {installRatePct}%</p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>4. Retained Users</span>
+              <Users className="h-3.5 w-3.5 text-violet-500" />
+            </div>
+            <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+              {retainedUsers.toLocaleString()}
+            </p>
+            <p className="text-[11px] text-slate-400">Uninstalls: {uninstallRatePct}%</p>
+          </div>
+        </div>
+
+        {diagnoses.length > 0 && (
+          <div className="mt-4 space-y-2">
+            {diagnoses.map((d, i) => (
+              <div
+                key={i}
+                className={`rounded-xl border p-3 text-xs ${
+                  d.tone === 'rose'
+                    ? 'border-rose-500/30 bg-rose-500/10 text-rose-800 dark:text-rose-200'
+                    : 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                }`}
+              >
+                <span className="font-bold">{d.stage} — {d.issue}:</span> {d.action}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {sortedLinks.length > 0 && (
+          <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
+            <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-300">
+              <Link2 className="h-3.5 w-3.5 text-indigo-500" /> Top Tracked Links (/api/go/slug)
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {sortedLinks.slice(0, 5).map((l) => (
+                <span
+                  key={l.id}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
+                >
+                  <code className="font-mono font-semibold text-indigo-600 dark:text-indigo-400">
+                    /api/go/{l.slug}
+                  </code>{' '}
+                  • {l.sourcePlatform} • <strong>{l.clicks || 0} clicks</strong>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Trend Chart + CEO Brief */}

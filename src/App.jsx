@@ -12,6 +12,7 @@ import RoadmapModule from './components/RoadmapModule';
 import Sidebar from './components/Sidebar';
 import TopBar from './components/TopBar';
 import {
+  buildTrackedLinkObject,
   deleteContentItemFromSupabase,
   deleteLeadFromSupabase,
   deleteProductFromSupabase,
@@ -26,6 +27,7 @@ import {
   syncLeadToSupabase,
   syncProductToSupabase,
   syncRoadmapIdeasToSupabase,
+  syncTrackedLinkToSupabase,
   upsertRoadmapItemToSupabase,
 } from './services/supabase';
 import {
@@ -82,6 +84,7 @@ export default function App() {
           leads: remote.leads,
           analytics: remote.analytics,
           roadmaps: remote.roadmaps || prev.roadmaps || {},
+          trackedLinks: remote.trackedLinks || prev.trackedLinks || [],
         }));
       })
       .catch(() => {
@@ -138,6 +141,7 @@ export default function App() {
       leads: remote.leads,
       analytics: remote.analytics,
       roadmaps: remote.roadmaps || prev.roadmaps || {},
+      trackedLinks: remote.trackedLinks || prev.trackedLinks || [],
     }));
     showToast('Synced latest data from Supabase.');
   };
@@ -210,6 +214,25 @@ export default function App() {
   const productBrief = appData.ceoBriefs[activeProduct.id] || null;
   const productDaily = appData.dailyPacks?.[activeProduct.id] || null;
   const productRoadmap = appData.roadmaps?.[activeProduct.id] || [];
+  const productTrackedLinks = (appData.trackedLinks || []).filter(
+    (l) => l.productId === activeProduct.id
+  );
+  const productViews = appData.reachViews?.[activeProduct.id] || 0;
+
+  const handleCreateTrackedLink = ({ destinationUrl, sourcePlatform, campaignHook }) => {
+    const link = buildTrackedLinkObject({
+      product: activeProduct,
+      destinationUrl,
+      sourcePlatform,
+      campaignHook,
+    });
+    setAppData((prev) => ({
+      ...prev,
+      trackedLinks: [link, ...(prev.trackedLinks || [])],
+    }));
+    syncTrackedLinkToSupabase(link);
+    return link;
+  };
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -273,6 +296,7 @@ export default function App() {
                 }));
                 syncContentItemToSupabase(item);
               }}
+              onCreateTrackedLink={handleCreateTrackedLink}
               onOpenApiSettings={() => setApiModalOpen(true)}
             />
           )}
@@ -322,6 +346,7 @@ export default function App() {
                 }));
                 deleteContentItemFromSupabase(id);
               }}
+              onCreateTrackedLink={handleCreateTrackedLink}
               onOpenApiSettings={() => setApiModalOpen(true)}
             />
           )}
@@ -382,6 +407,36 @@ export default function App() {
               key={activeProduct.id}
               product={activeProduct}
               metrics={productMetrics}
+              trackedLinks={productTrackedLinks}
+              totalViews={productViews}
+              onSaveTotalViews={(val) =>
+                setAppData((prev) => ({
+                  ...prev,
+                  reachViews: { ...(prev.reachViews || {}), [activeProduct.id]: val },
+                }))
+              }
+              onFlagRoadmapFix={(painPoint, suggestedFix) => {
+                const newItem = {
+                  id: `rm-${activeProduct.id}-${Date.now()}`,
+                  productId: activeProduct.id,
+                  painPoint,
+                  frequencyCount: 1,
+                  suggestedFix,
+                  impactScore: 95,
+                  effortScore: 40,
+                  priorityScore: 95,
+                  source: 'reach_diagnostic_engine',
+                  status: 'Open',
+                };
+                setAppData((prev) => ({
+                  ...prev,
+                  roadmaps: {
+                    ...(prev.roadmaps || {}),
+                    [activeProduct.id]: [newItem, ...(prev.roadmaps?.[activeProduct.id] || [])],
+                  },
+                }));
+                upsertRoadmapItemToSupabase(newItem);
+              }}
               savedBrief={productBrief}
               onSaveMetrics={(nextMetrics) => {
                 setAppData((prev) => ({
@@ -390,16 +445,20 @@ export default function App() {
                 }));
                 syncAnalyticsToSupabase(activeProduct.id, nextMetrics);
               }}
-              onSaveBrief={(brief) => {
+              onSaveBrief={(brief, topLink) => {
+                const hookNote =
+                  topLink?.campaignHook && (topLink.clicks || 0) > 0
+                    ? ` Top-clicked hook: "${topLink.campaignHook}" (${topLink.clicks} clicks).`
+                    : '';
+                const combinedPatterns = `${brief?.winningPatterns || ''}${hookNote}`.trim();
+
                 setAppData((prev) => {
-                  const nextProducts = brief?.winningPatterns
+                  const nextProducts = combinedPatterns
                     ? prev.products.map((p) =>
-                        p.id === activeProduct.id
-                          ? { ...p, winningPatterns: brief.winningPatterns }
-                          : p
+                        p.id === activeProduct.id ? { ...p, winningPatterns: combinedPatterns } : p
                       )
                     : prev.products;
-                  if (brief?.winningPatterns) {
+                  if (combinedPatterns) {
                     const updated = nextProducts.find((p) => p.id === activeProduct.id);
                     if (updated) syncProductToSupabase(updated);
                   }
@@ -413,7 +472,7 @@ export default function App() {
                   productId: activeProduct.id,
                   agentName: 'CeoBrief',
                   action: 'generate_ceo_brief',
-                  details: { winningPatterns: brief?.winningPatterns || '' },
+                  details: { winningPatterns: combinedPatterns },
                 });
               }}
               onOpenApiSettings={() => setApiModalOpen(true)}

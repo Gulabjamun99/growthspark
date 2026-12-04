@@ -291,6 +291,7 @@ export default function DailyAutopilotModule({
   savedDaily,
   onSaveDaily,
   onSaveToCalendar,
+  onCreateTrackedLink,
   onOpenApiSettings,
 }) {
   const [todayStr] = useState(() => new Date().toISOString().slice(0, 10));
@@ -352,10 +353,20 @@ export default function DailyAutopilotModule({
     setError(null);
     setSavedCalIdx(null);
     try {
+      let trackedUrlOverride = '';
+      if (product.url && onCreateTrackedLink) {
+        const link = onCreateTrackedLink({
+          destinationUrl: product.url,
+          sourcePlatform: 'instagram',
+          campaignHook: `Daily Autopilot ${todayStr}`,
+        });
+        trackedUrlOverride = link?.shortUrl || '';
+      }
       const result = await generateDailyAutopilotPack({
         product,
         language,
         dateStr: todayStr,
+        trackedUrlOverride,
       });
       onSaveDaily({
         ...savedDaily,
@@ -907,6 +918,7 @@ export default function DailyAutopilotModule({
       <OfflineGrowthSection
         product={product}
         language={language}
+        onCreateTrackedLink={onCreateTrackedLink}
         onError={(err) => setError(err)}
       />
     </div>
