@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   CalendarPlus,
   Check,
@@ -302,9 +303,9 @@ async function downloadPamphletPng(product, pamphlet, themeKey, logoDataUrl, scr
     });
   }
 
-  // Google Play CTA Pill
+  // Google Play CTA Pill + Scan-to-Download QR Code
   ctx.fillStyle = '#09090b';
-  drawRoundedRect(ctx, 80, 1085, 520, 118, 22);
+  drawRoundedRect(ctx, 80, 1085, 500, 122, 22);
   ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.28)';
   ctx.lineWidth = 2;
@@ -313,33 +314,57 @@ async function downloadPamphletPng(product, pamphlet, themeKey, logoDataUrl, scr
   // Play triangle icon
   ctx.fillStyle = '#34d399';
   ctx.beginPath();
-  ctx.moveTo(122, 1122);
-  ctx.lineTo(122, 1166);
-  ctx.lineTo(162, 1144);
+  ctx.moveTo(122, 1124);
+  ctx.lineTo(122, 1168);
+  ctx.lineTo(162, 1146);
   ctx.closePath();
   ctx.fill();
 
   ctx.fillStyle = '#a1a1aa';
   ctx.font = '600 20px Inter, sans-serif';
-  ctx.fillText('GET IT ON', 185, 1130);
+  ctx.fillText('GET IT ON', 185, 1132);
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 36px Inter, sans-serif';
-  ctx.fillText('Google Play', 185, 1172);
+  ctx.fillText('Google Play', 185, 1174);
 
-  // Right CTA Pill
+  // Middle CTA Pill
   ctx.fillStyle = theme.ctaBg;
-  drawRoundedRect(ctx, 620, 1085, 380, 118, 22);
+  drawRoundedRect(ctx, 598, 1085, 222, 122, 22);
   ctx.fill();
   ctx.fillStyle = theme.ctaText;
-  ctx.font = 'bold 28px Inter, sans-serif';
-  ctx.fillText('100% FREE', 665, 1138);
-  ctx.font = '600 22px Inter, sans-serif';
-  ctx.fillText('Install Now →', 665, 1174);
+  ctx.font = 'bold 26px Inter, sans-serif';
+  ctx.fillText('100% FREE', 626, 1138);
+  ctx.font = '600 21px Inter, sans-serif';
+  ctx.fillText('Scan & Install', 626, 1174);
+
+  // Scannable App Download QR Code on bottom-right
+  const qrTarget = (product.url || 'https://play.google.com').trim();
+  try {
+    const qrDataUrl = await QRCode.toDataURL(qrTarget, {
+      width: 140,
+      margin: 1,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    });
+    ctx.fillStyle = '#ffffff';
+    drawRoundedRect(ctx, 840, 1072, 160, 160, 18);
+    ctx.fill();
+    await new Promise((resolve) => {
+      const qrImg = new Image();
+      qrImg.onload = () => {
+        ctx.drawImage(qrImg, 850, 1078, 140, 140);
+        resolve();
+      };
+      qrImg.onerror = () => resolve();
+      qrImg.src = qrDataUrl;
+    });
+  } catch {
+    // ignore QR fallback
+  }
 
   // URL Footer
   ctx.fillStyle = theme.subtext;
-  ctx.font = '22px Inter, sans-serif';
-  wrapCanvasText(ctx, product.url || '', 80, 1255, 920, 30);
+  ctx.font = '20px Inter, sans-serif';
+  wrapCanvasText(ctx, qrTarget, 80, 1265, 740, 28);
 
   const link = document.createElement('a');
   link.download = `${product.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-pamphlet.png`;
@@ -364,7 +389,19 @@ export default function DailyAutopilotModule({
   const [activeVideoIdx, setActiveVideoIdx] = useState(0);
   const [activePamphletIdx, setActivePamphletIdx] = useState(0);
   const [pamphletTheme, setPamphletTheme] = useState('indigo');
+  const [pamphletQrUrl, setPamphletQrUrl] = useState('');
   const logoInputRef = useRef(null);
+
+  useEffect(() => {
+    const target = (product.url || 'https://play.google.com').trim();
+    QRCode.toDataURL(target, {
+      width: 110,
+      margin: 1,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    })
+      .then((u) => setPamphletQrUrl(u))
+      .catch(() => {});
+  }, [product.url]);
 
   const pack = savedDaily?.pack || null;
   const checklist = savedDaily?.checklist || {};
@@ -925,7 +962,7 @@ export default function DailyAutopilotModule({
                     )}
                   </div>
 
-                  {/* Google Play Badge + Free CTA */}
+                  {/* Google Play Badge + Free CTA + Scan-to-Download QR */}
                   <div className="mt-4 flex items-center gap-2">
                     <div className="flex flex-1 items-center gap-2 rounded-xl border border-white/20 bg-zinc-950 px-3 py-2 text-white">
                       <Play className="h-4 w-4 fill-emerald-400 text-emerald-400" />
@@ -937,14 +974,23 @@ export default function DailyAutopilotModule({
                       </div>
                     </div>
                     <div
-                      className="rounded-xl px-3.5 py-2 text-center text-xs font-bold"
+                      className="rounded-xl px-3 py-2 text-center text-xs font-bold"
                       style={{
                         backgroundColor: activeTheme.ctaBg,
                         color: activeTheme.ctaText,
                       }}
                     >
-                      Free Install →
+                      Scan &amp; Install
                     </div>
+                    {pamphletQrUrl && (
+                      <div className="shrink-0 rounded-xl bg-white p-1 shadow-md">
+                        <img
+                          src={pamphletQrUrl}
+                          alt="Scan to download app"
+                          className="h-11 w-11 rounded-md"
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
