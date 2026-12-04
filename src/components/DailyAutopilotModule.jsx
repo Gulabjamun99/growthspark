@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { generateDailyAutopilotPack } from '../services/gemini';
 import ErrorBanner from './ErrorBanner';
+import OfflineGrowthSection from './OfflineGrowthSection';
 
 const LANGUAGES = ['Hinglish', 'English', 'Hindi'];
 
@@ -901,6 +902,13 @@ export default function DailyAutopilotModule({
           </div>
         </div>
       )}
+
+      {/* Offline Growth Studio (Always Available) */}
+      <OfflineGrowthSection
+        product={product}
+        language={language}
+        onError={(err) => setError(err)}
+      />
     </div>
   );
 }

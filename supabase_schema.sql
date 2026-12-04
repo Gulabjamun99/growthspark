@@ -118,7 +118,8 @@ INSERT INTO agent_settings (agent_key, mode) VALUES
   ('daily_content', 'APPROVAL'),
   ('crm_outreach', 'APPROVAL'),
   ('aso_spy', 'APPROVAL'),
-  ('ceo_brief', 'FULL_AUTO')
+  ('ceo_brief', 'FULL_AUTO'),
+  ('community_reply', 'APPROVAL')
 ON CONFLICT (agent_key) DO NOTHING;
 
 -- Enable Row Level Security with permissive policy for zero-backend client-side anon key usage

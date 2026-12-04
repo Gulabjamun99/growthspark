@@ -8,6 +8,7 @@ export const DEFAULT_AUTOPILOT_MODES = {
   crm_outreach: 'APPROVAL',
   aso_spy: 'APPROVAL',
   ceo_brief: 'FULL_AUTO',
+  community_reply: 'APPROVAL',
 };
 
 export function loadAutopilotModes() {

@@ -22,6 +22,11 @@ const AGENTS = [
     name: 'Analytics & CEO Daily Brief Agent',
     desc: 'Analyzes weekly metrics and surfaces daily #1 growth priority.',
   },
+  {
+    key: 'community_reply',
+    name: 'Comment & Review Reply Agent',
+    desc: 'Replies to YouTube comments, Play Store & GMB reviews via /api/agents/community.',
+  },
 ];
 
 const MODE_OPTIONS = [

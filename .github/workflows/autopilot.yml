@@ -37,3 +37,15 @@ jobs:
             -X POST "${{ secrets.VERCEL_APP_URL }}/api/cron/hourly-engine" \
             -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
             -H "Content-Type: application/json"
+
+      - name: Trigger Auto-Posting Publisher & Community Reply Agents (Every 2 hours)
+        if: github.event.schedule == '0 */2 * * *' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.target == 'hourly' || github.event.inputs.target == 'both'))
+        run: |
+          curl --fail --silent --show-error \
+            -X POST "${{ secrets.VERCEL_APP_URL }}/api/agents/publisher" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json"
+          curl --fail --silent --show-error \
+            -X POST "${{ secrets.VERCEL_APP_URL }}/api/agents/community" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json"

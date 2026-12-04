@@ -419,3 +419,34 @@ Return ONLY a valid JSON object with this exact shape:
     },
   };
 }
+
+export async function generateGmbOfferPack({ product, offerTopic, language = 'Hinglish' }) {
+  const systemInstruction = buildProductBibleSystemPrompt(product);
+  const prompt = `Create a Weekly Google Business Profile (Google Maps) Offer Post AND a Festival/Local WhatsApp Broadcast message for "${product.name}".
+
+Offer / Occasion Focus: ${offerTopic || 'Weekly Special Offer'}
+Language: ${language}
+
+Rules:
+- Respect the Product Bible & DO NOT SAY guardrails strictly.
+- Keep GMB post concise (under 150 words) with clear Offer Title, Details, and CTA.
+- Include ${product.url || ''} in the WhatsApp Broadcast.
+
+Return ONLY valid JSON:
+{
+  "gmbOfferTitle": "Short catchy Google Maps offer title (max 58 chars)",
+  "gmbPostBody": "Compelling Google Business Profile post text with local CTA",
+  "gmbCtaType": "Get Offer / Learn More / Download",
+  "festivalWhatsappBroadcast": "Warm, forwardable WhatsApp broadcast message with ${product.url || 'link'}"
+}`;
+
+  const result = await callGemini({ systemInstruction, prompt, jsonMode: true });
+  const det = runDeterministicQaCheck(
+    `${result?.gmbPostBody || ''}\n${result?.festivalWhatsappBroadcast || ''}`,
+    product
+  );
+  return {
+    ...result,
+    forbiddenFound: det.forbiddenFound,
+  };
+}
