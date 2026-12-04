@@ -130,6 +130,15 @@ INSERT INTO agent_settings (agent_key, mode) VALUES
 ON CONFLICT (agent_key) DO NOTHING;
 
 -- Enable Row Level Security with permissive policy for zero-backend client-side anon key usage
+-- Also ensure new columns exist if tables were created earlier
+ALTER TABLE products ADD COLUMN IF NOT EXISTS winning_patterns TEXT DEFAULT '';
+ALTER TABLE leads_crm ADD COLUMN IF NOT EXISTS followup_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE leads_crm ADD COLUMN IF NOT EXISTS outreach_paused BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE leads_crm ADD COLUMN IF NOT EXISTS retention_stage TEXT DEFAULT '';
+ALTER TABLE product_roadmap ADD COLUMN IF NOT EXISTS impact_score INTEGER NOT NULL DEFAULT 75;
+ALTER TABLE product_roadmap ADD COLUMN IF NOT EXISTS effort_score INTEGER NOT NULL DEFAULT 40;
+ALTER TABLE product_roadmap ADD COLUMN IF NOT EXISTS source TEXT DEFAULT 'research';
+
 ALTER TABLE products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE content_calendar ENABLE ROW LEVEL SECURITY;
 ALTER TABLE leads_crm ENABLE ROW LEVEL SECURITY;
@@ -137,6 +146,14 @@ ALTER TABLE analytics_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE agent_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE product_roadmap ENABLE ROW LEVEL SECURITY;
 ALTER TABLE agent_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow all on products" ON products;
+DROP POLICY IF EXISTS "Allow all on content_calendar" ON content_calendar;
+DROP POLICY IF EXISTS "Allow all on leads_crm" ON leads_crm;
+DROP POLICY IF EXISTS "Allow all on analytics_logs" ON analytics_logs;
+DROP POLICY IF EXISTS "Allow all on agent_logs" ON agent_logs;
+DROP POLICY IF EXISTS "Allow all on product_roadmap" ON product_roadmap;
+DROP POLICY IF EXISTS "Allow all on agent_settings" ON agent_settings;
 
 CREATE POLICY "Allow all on products" ON products FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow all on content_calendar" ON content_calendar FOR ALL USING (true) WITH CHECK (true);
