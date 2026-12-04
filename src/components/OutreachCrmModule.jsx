@@ -1,15 +1,21 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Check,
   Copy,
+  ExternalLink,
   Kanban,
   Loader2,
   Mail,
+  MessageCircle,
+  PauseCircle,
   Plus,
+  Search,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Table2,
   Trash2,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -25,6 +31,64 @@ const STATUS_BADGE = {
   Converted: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300',
 };
 
+function parseImportedLeads(rawText, productId, existingLeads) {
+  const existingKeys = new Set(
+    existingLeads.flatMap((l) => [
+      (l.name || '').trim().toLowerCase(),
+      (l.contact || l.platform || '').trim().toLowerCase(),
+    ])
+  );
+
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const added = [];
+  let skippedDuplicates = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (i === 0 && line.toLowerCase().includes('name') && line.includes(',')) {
+      continue; // skip CSV header
+    }
+    const parts = line.split(/[,\t|]/).map((p) => p.trim().replace(/^["']|["']$/g, ''));
+    const name = parts[0] || '';
+    if (!name) continue;
+    const contact = parts[1] || '';
+    const channel = parts[2] || (contact.includes('@') ? 'Email' : 'Social/Maps');
+    const notes = parts.slice(3).join(', ') || '';
+
+    const nameKey = name.toLowerCase();
+    const contactKey = contact.toLowerCase();
+    if (existingKeys.has(nameKey) || (contactKey && existingKeys.has(contactKey))) {
+      skippedDuplicates += 1;
+      continue;
+    }
+
+    existingKeys.add(nameKey);
+    if (contactKey) existingKeys.add(contactKey);
+
+    added.push({
+      id: `lead-${Date.now()}-${i}`,
+      productId,
+      name,
+      platform: contact || channel,
+      contact,
+      channel,
+      followers: '',
+      status: 'Cold',
+      followupCount: 0,
+      outreachPaused: false,
+      retentionStage: '',
+      notes,
+      lastPitch: '',
+    });
+  }
+
+  return { added, skippedDuplicates };
+}
+
 export default function OutreachCrmModule({
   product,
   leads,
@@ -35,6 +99,13 @@ export default function OutreachCrmModule({
 }) {
   const [viewMode, setViewMode] = useState('table');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showFinder, setShowFinder] = useState(false);
+  const [nicheQuery, setNicheQuery] = useState('Home & Family Budget Creators');
+  const [cityQuery, setCityQuery] = useState('India');
+  const [bulkText, setBulkText] = useState('');
+  const [importNotice, setImportNotice] = useState('');
+  const csvRef = useRef(null);
+
   const [newLead, setNewLead] = useState({
     name: '',
     platform: '',
@@ -50,18 +121,61 @@ export default function OutreachCrmModule({
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(null);
 
+  const handleStatusChange = (lead, nextStatus) => {
+    if (nextStatus === 'Converted') {
+      const tomorrow = new Date(Date.now() + 86400000).toISOString();
+      onUpdateLead(lead.id, {
+        status: 'Converted',
+        retentionStage: 'day_1_welcome',
+        nextFollowupAt: tomorrow,
+        outreachPaused: false,
+      });
+    } else {
+      onUpdateLead(lead.id, { status: nextStatus });
+    }
+  };
+
   const handleCreateLead = (e) => {
     e.preventDefault();
     if (!newLead.name.trim()) return;
+    const isConverted = newLead.status === 'Converted';
     onAddLead({
       id: `lead-${Date.now()}`,
       productId: product.id,
       ...newLead,
       name: newLead.name.trim(),
+      contact: newLead.platform.trim(),
+      channel: newLead.platform.trim(),
+      followupCount: 0,
+      outreachPaused: false,
+      retentionStage: isConverted ? 'day_1_welcome' : '',
+      nextFollowupAt: isConverted ? new Date(Date.now() + 86400000).toISOString() : null,
       lastPitch: '',
     });
     setNewLead({ name: '', platform: '', followers: '', status: 'Cold', notes: '' });
     setShowAddForm(false);
+  };
+
+  const handleImportText = (textToParse) => {
+    const { added, skippedDuplicates } = parseImportedLeads(
+      textToParse ?? bulkText,
+      product.id,
+      leads
+    );
+    added.forEach((l) => onAddLead(l));
+    setImportNotice(
+      `Imported ${added.length} clean lead(s). Skipped ${skippedDuplicates} duplicate(s).`
+    );
+    if (!textToParse) setBulkText('');
+  };
+
+  const handleCsvUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => handleImportText(String(reader.result || ''));
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
   const handleDraftPitch = async (lead) => {
@@ -88,6 +202,33 @@ export default function OutreachCrmModule({
     setTimeout(() => setCopied(false), 1800);
   };
 
+  const getWhatsAppUrl = (lead, text) => {
+    const raw = (lead?.contact || lead?.platform || '').replace(/[^\d]/g, '');
+    if (raw.length >= 8) {
+      return `https://wa.me/${raw}?text=${encodeURIComponent(text || '')}`;
+    }
+    return `https://wa.me/?text=${encodeURIComponent(text || '')}`;
+  };
+
+  const searchLinks = [
+    {
+      label: 'Instagram Creators',
+      url: `https://www.google.com/search?q=${encodeURIComponent(
+        `site:instagram.com "${nicheQuery}" "${cityQuery}"`
+      )}`,
+    },
+    {
+      label: 'YouTube Channels',
+      url: `https://www.google.com/search?q=${encodeURIComponent(
+        `site:youtube.com "${nicheQuery}" "${cityQuery}"`
+      )}`,
+    },
+    {
+      label: 'Google Maps / Local B2B',
+      url: `https://www.google.com/maps/search/${encodeURIComponent(`${nicheQuery} ${cityQuery}`)}`,
+    },
+  ];
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -100,13 +241,22 @@ export default function OutreachCrmModule({
             </h1>
           </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Track creators &amp; B2B leads for{' '}
+            Autonomous follow-ups (max 25/day, auto-pause after 3), Day 1/3/7 Retention Drips &amp;
+            Lead Finder for{' '}
             <span className="font-semibold text-slate-700 dark:text-slate-200">{product.name}</span>
-            . Human-in-the-loop AI pitches — zero auto-spam.
+            .
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowFinder((s) => !s)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-300"
+          >
+            <Search className="h-3.5 w-3.5" /> Lead Finder &amp; Importer
+          </button>
+
           <div className="flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
             <button
               type="button"
@@ -148,6 +298,107 @@ export default function OutreachCrmModule({
         onDismiss={() => setError(null)}
       />
 
+      {/* Lead Finder & Duplicate-Safe Importer */}
+      {showFinder && (
+        <div className="rounded-2xl border border-indigo-500/30 bg-white p-5 shadow-sm dark:bg-slate-900">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-indigo-500" />
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Lead Finder &amp; Duplicate-Safe Importer
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowFinder(false)}
+              className="text-slate-400 hover:text-slate-600"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {/* Search Query Builder */}
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                1. Generate Niche + City Search Queries
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={nicheQuery}
+                  onChange={(e) => setNicheQuery(e.target.value)}
+                  placeholder="Target Niche / Keyword"
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+                <input
+                  type="text"
+                  value={cityQuery}
+                  onChange={(e) => setCityQuery(e.target.value)}
+                  placeholder="City / Region"
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {searchLinks.map((lnk) => (
+                  <a
+                    key={lnk.label}
+                    href={lnk.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+                  >
+                    {lnk.label} <ExternalLink className="h-3 w-3" />
+                  </a>
+                ))}
+              </div>
+            </div>
+
+            {/* Bulk CSV / Directory Importer */}
+            <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  2. Import CSV / Google Maps / Directory (Auto-Deduplicates)
+                </p>
+                <button
+                  type="button"
+                  onClick={() => csvRef.current?.click()}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                >
+                  <Upload className="h-3 w-3" /> Upload CSV
+                </button>
+                <input
+                  ref={csvRef}
+                  type="file"
+                  accept=".csv,.txt"
+                  onChange={handleCsvUpload}
+                  className="hidden"
+                />
+              </div>
+              <textarea
+                rows={3}
+                value={bulkText}
+                onChange={(e) => setBulkText(e.target.value)}
+                placeholder="Name, Email/Phone/Handle, Channel, Notes&#10;Priya Sharma, priya@example.com, Email, Homemaker budget Reels&#10;Noida RWA, +919876543210, WhatsApp, Society group"
+                className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs text-slate-900 outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                  {importNotice}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleImportText()}
+                  className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                >
+                  Parse &amp; Import Clean Leads
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Add Lead Inline Form */}
       {showAddForm && (
         <form
@@ -178,7 +429,7 @@ export default function OutreachCrmModule({
             />
             <input
               type="text"
-              placeholder="Platform / Handle (e.g. IG @handle)"
+              placeholder="Email / Phone / @Handle"
               value={newLead.platform}
               onChange={(e) => setNewLead({ ...newLead, platform: e.target.value })}
               className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
@@ -270,7 +521,7 @@ export default function OutreachCrmModule({
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm leading-relaxed text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
               />
 
-              <div className="flex items-center justify-end gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => handleDraftPitch(pitchLead)}
@@ -278,6 +529,14 @@ export default function OutreachCrmModule({
                 >
                   Regenerate
                 </button>
+                <a
+                  href={getWhatsAppUrl(pitchLead, pitchText)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" /> 1-Click WhatsApp
+                </a>
                 <button
                   type="button"
                   onClick={handleCopyPitch}
@@ -299,9 +558,9 @@ export default function OutreachCrmModule({
             <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
               <tr>
                 <th className="px-4 py-3 font-semibold">Lead</th>
-                <th className="px-4 py-3 font-semibold">Platform / Handle</th>
+                <th className="px-4 py-3 font-semibold">Contact / Handle</th>
                 <th className="px-4 py-3 font-semibold">Followers / Type</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold">Status &amp; Drip</th>
                 <th className="px-4 py-3 font-semibold">Notes</th>
                 <th className="px-4 py-3 text-right font-semibold">Actions</th>
               </tr>
@@ -310,7 +569,7 @@ export default function OutreachCrmModule({
               {leads.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                    No leads yet. Click &quot;Add Lead&quot; to start building your pipeline.
+                    No leads yet. Click &quot;Add Lead&quot; or &quot;Lead Finder &amp; Importer&quot;.
                   </td>
                 </tr>
               ) : (
@@ -323,25 +582,41 @@ export default function OutreachCrmModule({
                       {lead.name}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300">
-                      {lead.platform}
+                      {lead.platform || lead.contact}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300">
                       {lead.followers}
                     </td>
                     <td className="px-4 py-3">
-                      <select
-                        value={lead.status}
-                        onChange={(e) => onUpdateLead(lead.id, { status: e.target.value })}
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold outline-none ${
-                          STATUS_BADGE[lead.status] || STATUS_BADGE.Cold
-                        }`}
-                      >
-                        {STATUSES.map((s) => (
-                          <option key={s} value={s} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
-                            {s}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <select
+                          value={lead.status}
+                          onChange={(e) => handleStatusChange(lead, e.target.value)}
+                          className={`rounded-full px-2.5 py-1 text-xs font-semibold outline-none ${
+                            STATUS_BADGE[lead.status] || STATUS_BADGE.Cold
+                          }`}
+                        >
+                          {STATUSES.map((s) => (
+                            <option
+                              key={s}
+                              value={s}
+                              className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white"
+                            >
+                              {s}
+                            </option>
+                          ))}
+                        </select>
+                        {lead.status === 'Converted' && lead.retentionStage && (
+                          <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                            {lead.retentionStage.replace(/_/g, ' ')}
+                          </span>
+                        )}
+                        {lead.outreachPaused && lead.status !== 'Converted' && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                            <PauseCircle className="h-3 w-3" /> Paused (3/3)
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="max-w-xs truncate px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
                       {lead.notes}
@@ -416,7 +691,7 @@ export default function OutreachCrmModule({
                         </button>
                         <select
                           value={lead.status}
-                          onChange={(e) => onUpdateLead(lead.id, { status: e.target.value })}
+                          onChange={(e) => handleStatusChange(lead, e.target.value)}
                           className="rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1 text-[11px] text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
                         >
                           {STATUSES.map((s) => (

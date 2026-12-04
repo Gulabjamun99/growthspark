@@ -22,11 +22,15 @@ jobs:
   run-autopilot:
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger Daily Engine (8:00 AM IST or manual)
+      - name: Trigger Daily Engine & Auto-Outreach Agent (8:00 AM IST or manual)
         if: github.event.schedule == '30 2 * * *' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.target == 'daily' || github.event.inputs.target == 'both'))
         run: |
           curl --fail --silent --show-error \
             -X POST "${{ secrets.VERCEL_APP_URL }}/api/cron/daily-engine" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json"
+          curl --fail --silent --show-error \
+            -X POST "${{ secrets.VERCEL_APP_URL }}/api/agents/outreach" \
             -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
             -H "Content-Type: application/json"
 

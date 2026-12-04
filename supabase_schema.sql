@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS content_calendar (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 3. leads_crm (name, contact, channel, status, followups, notes)
+-- 3. leads_crm (name, contact, channel, status, followups, retention drip, notes)
 CREATE TABLE IF NOT EXISTS leads_crm (
   id TEXT PRIMARY KEY,
   product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS leads_crm (
   status TEXT NOT NULL DEFAULT 'Cold' CHECK (status IN ('Cold', 'Warm', 'Hot', 'Converted')),
   last_contacted_at TIMESTAMPTZ,
   next_followup_at TIMESTAMPTZ,
+  followup_count INTEGER NOT NULL DEFAULT 0,
+  outreach_paused BOOLEAN NOT NULL DEFAULT false,
+  retention_stage TEXT DEFAULT '',
   notes TEXT DEFAULT '',
   last_pitch TEXT DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

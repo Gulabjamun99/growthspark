@@ -112,6 +112,9 @@ function toLeadRow(l) {
     status: validStatuses.includes(l.status) ? l.status : 'Cold',
     last_contacted_at: l.lastContactedAt || null,
     next_followup_at: l.nextFollowupAt || null,
+    followup_count: Number(l.followupCount) || 0,
+    outreach_paused: Boolean(l.outreachPaused),
+    retention_stage: l.retentionStage || '',
     notes: l.notes || '',
     last_pitch: l.lastPitch || '',
   };
@@ -129,6 +132,9 @@ function fromLeadRow(r) {
     status: r.status || 'Cold',
     lastContactedAt: r.last_contacted_at || null,
     nextFollowupAt: r.next_followup_at || null,
+    followupCount: Number(r.followup_count) || 0,
+    outreachPaused: Boolean(r.outreach_paused),
+    retentionStage: r.retention_stage || '',
     notes: r.notes || '',
     lastPitch: r.last_pitch || '',
   };
